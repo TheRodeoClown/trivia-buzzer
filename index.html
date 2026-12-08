@@ -2,7 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12131a">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Buzzer">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Trivia Buzzer</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -25,6 +35,7 @@
     <p class="label">Join code</p>
     <div class="code" id="host-code">····</div>
     <p class="hint" id="host-status">Connecting…</p>
+    <button class="btn" id="btn-share" hidden>Share join link</button>
 
     <div class="card">
       <label class="label" for="team-count">Number of teams</label>
@@ -47,13 +58,17 @@
   <!-- HOST: GAME -->
   <section id="screen-host-game" class="screen">
     <div class="topbar">
-      <span>Code <strong id="host-code-small"></strong></span>
+      <button class="link" id="btn-share-small">Code <strong id="host-code-small"></strong></button>
       <span id="host-player-count"></span>
     </div>
     <div id="host-result" class="result idle">
       <p class="result-label" id="host-result-label">Buzzer locked</p>
       <p class="result-team" id="host-result-team">Unlock when the question is read</p>
       <p class="result-player" id="host-result-player"></p>
+      <div class="award" id="award" hidden>
+        <button class="btn" id="btn-award">+1 point</button>
+        <button class="btn ghost" id="btn-wrong">Wrong, next team</button>
+      </div>
     </div>
     <ol id="buzz-order" class="buzz-order"></ol>
     <div class="stack">
@@ -61,8 +76,9 @@
       <button class="btn" id="btn-lock" hidden>Lock buzzer</button>
     </div>
     <div class="card">
-      <p class="label">Teams</p>
-      <div id="game-teams" class="team-grid"></div>
+      <p class="label">Scores</p>
+      <div id="scoreboard" class="scoreboard"></div>
+      <button class="link small" id="btn-reset-scores">Reset scores</button>
     </div>
     <button class="btn ghost" id="btn-back-lobby">Back to lobby</button>
   </section>
@@ -72,8 +88,8 @@
     <button class="back" data-back>&larr; Back</button>
     <h2>Join a game</h2>
     <form id="join-form" class="stack">
-      <input id="join-code" class="input code-input" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
-      <input id="join-name" class="input" maxlength="20" placeholder="Your name" autocomplete="off">
+      <input id="join-code" class="input code-input" maxlength="4" placeholder="CODE" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" inputmode="text" enterkeyhint="next" aria-label="Join code">
+      <input id="join-name" class="input" maxlength="20" placeholder="Your name" autocomplete="nickname" autocorrect="off" enterkeyhint="go" aria-label="Your name">
       <button class="btn big primary" type="submit" id="btn-connect">Connect</button>
     </form>
     <p class="hint error" id="join-error"></p>
@@ -95,6 +111,11 @@
     <p class="hint" id="player-status">Waiting for the host to start…</p>
     <button id="buzzer" class="buzzer" disabled>BUZZ</button>
     <p class="hint" id="player-sub"></p>
+    <div class="card leaderboard" id="leaderboard-card" hidden>
+      <p class="label">Leaderboard</p>
+      <ol id="leaderboard" class="leaderboard-list"></ol>
+    </div>
+    <button class="btn ghost" id="btn-leave">Leave game</button>
   </section>
 
 </main>

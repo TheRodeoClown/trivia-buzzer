@@ -43,12 +43,33 @@
       o.start(); o.stop(ctx.currentTime + ms / 1000);
     } catch (_) { /* audio is optional */ }
   }
-  function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+  function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {} }
+  // iOS only allows audio that was started from a tap, so warm it up on the first touch.
+  function unlockAudio() {
+    try {
+      const ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      if (ctx.state === 'suspended') ctx.resume();
+    } catch (_) {}
+  }
+  document.addEventListener('pointerdown', unlockAudio, { passive: true });
+
+  // Keep the screen awake during a game so phones don't lock and drop the connection.
+  const Wake = {
+    want: false, lock: null,
+    async on() {
+      this.want = true;
+      try { if ('wakeLock' in navigator && !this.lock) { this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => { this.lock = null; }); } } catch (_) {}
+    },
+    off() { this.want = false; if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } },
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Wake.want) Wake.on(); });
+
+  const HEARTBEAT_MS = 3000, STALE_MS = 12000;
 
   let teardown = () => {};
-  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => {
-    teardown(); teardown = () => {}; show('home');
-  }));
+  function goHome() { teardown(); teardown = () => {}; Wake.off(); show('home'); }
+  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', goHome));
+  $('btn-leave').addEventListener('click', goHome);
 
   /* ============================== HOST ============================== */
   $('btn-host').addEventListener('click', startHost);
@@ -62,14 +83,17 @@
       phase: 'lobby', // lobby | locked | open
       players: new Map(), // peerId -> { conn, name, team }
       buzzes: [], // [{ id, name, team }]
+      out: [], // teams marked wrong for the current question
       triedSaved: !!saved,
     };
     function defaultTeams(n) {
-      return Array.from({ length: n }, (_, i) => ({ name: 'Team ' + (i + 1), color: COLORS[i] }));
+      return Array.from({ length: n }, (_, i) => ({ name: 'Team ' + (i + 1), color: COLORS[i], score: 0 }));
     }
     function save() { sessionStorage.setItem('host', JSON.stringify({ code: H.code, teams: H.teams })); }
 
     show('host-lobby');
+    Wake.on();
+    $('btn-share').hidden = true;
     $('host-code').textContent = '····';
     $('host-status').textContent = 'Connecting…';
     $('btn-start').disabled = true;
@@ -79,12 +103,13 @@
       H.peer.on('open', () => {
         $('host-code').textContent = H.code;
         $('host-code-small').textContent = H.code;
-        $('host-status').textContent = 'Players open this page, tap Join, and enter this code.';
+        $('host-status').textContent = 'Players open this page, tap Join, and enter this code. Keep this screen open during the game.';
+        $('btn-share').hidden = false;
         $('btn-start').disabled = false;
         save();
       });
       H.peer.on('connection', onPlayerConnection);
-      H.peer.on('disconnected', () => { if (!H.closed) setTimeout(() => H.peer && !H.peer.destroyed && H.peer.reconnect(), 1500); });
+      H.peer.on('disconnected', () => { if (!H.closed) setTimeout(reconnectHost, 1500); });
       H.peer.on('error', (err) => {
         if (err.type === 'unavailable-id') {
           // Code is taken (or our previous session hasn't expired yet): pick a fresh one.
@@ -101,10 +126,36 @@
       });
     }
     openPeer();
+    function reconnectHost() {
+      if (!H.closed && H.peer && !H.peer.destroyed && H.peer.disconnected) H.peer.reconnect();
+    }
+    // Phones pause pages in the background; when the host comes back, re-register and resync.
+    const onVisible = () => { if (document.visibilityState === 'visible') { reconnectHost(); broadcast(); } };
+    document.addEventListener('visibilitychange', onVisible);
+    // Ping players so they can tell the host is still there, and drop players who went silent.
+    const beat = setInterval(() => {
+      const now = Date.now();
+      let changed = false;
+      H.players.forEach((p, id) => {
+        if (now - p.seen > STALE_MS) { H.players.delete(id); try { p.conn.close(); } catch (_) {} changed = true; }
+        else if (p.conn.open) p.conn.send({ type: 'ping' });
+      });
+      if (changed) render();
+    }, HEARTBEAT_MS);
+
+    function shareLink() {
+      const url = location.origin + location.pathname + '?code=' + H.code;
+      if (navigator.share) {
+        navigator.share({ title: 'Trivia Buzzer', text: 'Join my trivia game with code ' + H.code, url }).catch(() => {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(() => toast('Join link copied'), () => toast(url));
+      } else toast(url);
+    }
 
     function onPlayerConnection(conn) {
       conn.on('open', () => {
-        H.players.set(conn.peer, { conn, name: '', team: null });
+        const old = H.players.get(conn.peer);
+        H.players.set(conn.peer, { conn, name: old ? old.name : '', team: old ? old.team : null, seen: Date.now() });
         sendState(conn.peer);
       });
       conn.on('data', (msg) => onPlayerMessage(conn.peer, msg));
@@ -126,6 +177,8 @@
     function onPlayerMessage(id, msg) {
       const p = H.players.get(id);
       if (!p || !msg || typeof msg !== 'object') return;
+      p.seen = Date.now();
+      if (msg.type === 'ping') return;
       if (msg.type === 'hello') {
         p.name = String(msg.name || '').slice(0, 20).trim() || 'Player';
         p.team = validTeam(msg.team);
@@ -136,6 +189,7 @@
       } else if (msg.type === 'buzz') {
         if (H.phase !== 'open' || p.team === null) return;
         if (H.buzzes.some((b) => b.team === p.team)) return; // one buzz per team
+        if (H.out.includes(p.team)) return; // already answered wrong this question
         H.buzzes.push({ id, name: p.name, team: p.team });
         if (H.buzzes.length === 1) { beep(660, 120); setTimeout(() => beep(990, 260), 120); vibrate(200); }
         render(); broadcast();
@@ -147,8 +201,9 @@
       return {
         type: 'state',
         code: H.code,
-        teams: H.teams,
+        teams: H.teams.map((t) => ({ name: t.name, color: t.color, score: t.score || 0 })),
         phase: H.phase,
+        out: H.out,
         buzzes: H.buzzes.map((b) => ({ team: b.team, name: b.name, me: b.id === id })),
         you: p ? { team: p.team } : null,
       };
@@ -203,7 +258,7 @@
       $('player-count').textContent = named.length;
       $('host-player-count').textContent = named.length + (named.length === 1 ? ' player' : ' players');
       teamBoxes($('lobby-teams'));
-      teamBoxes($('game-teams'));
+      renderScoreboard();
 
       const box = $('host-result');
       const first = H.buzzes[0];
@@ -216,9 +271,10 @@
         $('host-result-label').textContent = 'First to buzz';
         $('host-result-team').textContent = team.name;
         $('host-result-player').textContent = first.name;
+        $('btn-award').textContent = '+1 point to ' + team.name;
       } else if (H.phase === 'open') {
         box.classList.add('open');
-        $('host-result-label').textContent = 'Buzzer open';
+        $('host-result-label').textContent = H.out.length ? 'Buzzer open for the other teams' : 'Buzzer open';
         $('host-result-team').textContent = 'Waiting for a buzz…';
         $('host-result-player').textContent = '';
       } else {
@@ -235,13 +291,36 @@
       order.start = 2;
       order.hidden = H.buzzes.length < 2;
 
+      $('award').hidden = !first;
       $('btn-unlock').textContent = H.phase === 'open' ? 'Reset & unlock again' : 'Unlock buzzer';
       $('btn-lock').hidden = H.phase !== 'open';
     }
 
+    function renderScoreboard() {
+      const wrap = $('scoreboard');
+      wrap.replaceChildren();
+      H.teams.forEach((t, i) => {
+        const members = [...H.players.values()].filter((p) => p.team === i && p.name).map((p) => p.name);
+        const minus = el('button', { className: 'btn', textContent: '−', ariaLabel: 'Take a point from ' + t.name });
+        const plus = el('button', { className: 'btn', textContent: '+', ariaLabel: 'Give a point to ' + t.name });
+        minus.onclick = () => addPoints(i, -1);
+        plus.onclick = () => addPoints(i, 1);
+        const row = el('div', { className: 'score-row' },
+          el('div', { className: 'who' }, el('strong', { textContent: t.name }), el('small', { textContent: members.join(', ') || 'No players' })),
+          minus, el('span', { className: 'pts', textContent: t.score || 0 }), plus);
+        row.style.setProperty('--c', t.color);
+        wrap.append(row);
+      });
+    }
+    function addPoints(i, n) {
+      H.teams[i].score = (H.teams[i].score || 0) + n;
+      save(); render(); broadcast();
+    }
+    let resetArmed = 0;
+
     function setTeamCount(n) {
       n = Math.max(MIN_TEAMS, Math.min(MAX_TEAMS, n));
-      while (H.teams.length < n) H.teams.push({ name: 'Team ' + (H.teams.length + 1), color: COLORS[H.teams.length] });
+      while (H.teams.length < n) H.teams.push({ name: 'Team ' + (H.teams.length + 1), color: COLORS[H.teams.length], score: 0 });
       H.teams.length = n;
       H.players.forEach((p) => { if (p.team !== null && p.team >= n) p.team = null; });
       save(); render(); broadcast();
@@ -249,18 +328,48 @@
 
     // Wire host controls (replace handlers each time we host).
     const on = (id, fn) => { $(id).onclick = fn; };
+    on('btn-share', shareLink);
+    on('btn-share-small', shareLink);
     on('team-minus', () => setTeamCount(H.teams.length - 1));
     on('team-plus', () => setTeamCount(H.teams.length + 1));
     on('btn-start', () => { H.phase = 'locked'; H.buzzes = []; show('host-game'); render(); broadcast(); });
-    on('btn-unlock', () => { H.phase = 'open'; H.buzzes = []; render(); broadcast(); });
+    on('btn-unlock', () => { H.phase = 'open'; H.buzzes = []; H.out = []; render(); broadcast(); });
     on('btn-lock', () => { H.phase = 'locked'; render(); broadcast(); });
-    on('btn-back-lobby', () => { H.phase = 'lobby'; H.buzzes = []; show('host-lobby'); render(); broadcast(); });
+    on('btn-back-lobby', () => { H.phase = 'lobby'; H.buzzes = []; H.out = []; show('host-lobby'); render(); broadcast(); });
+    on('btn-award', () => {
+      const first = H.buzzes[0];
+      if (!first) return;
+      H.teams[first.team].score = (H.teams[first.team].score || 0) + 1;
+      H.phase = 'locked'; H.buzzes = []; H.out = [];
+      save(); render(); broadcast();
+      toast('+1 to ' + H.teams[first.team].name);
+    });
+    on('btn-wrong', () => {
+      const first = H.buzzes.shift();
+      if (!first) return;
+      H.out.push(first.team);
+      H.phase = 'open'; // let the remaining teams buzz (anyone who already buzzed moves up)
+      render(); broadcast();
+    });
+    on('btn-reset-scores', () => {
+      const b = $('btn-reset-scores');
+      if (Date.now() - resetArmed > 3000) {
+        resetArmed = Date.now(); b.textContent = 'Tap again to reset all scores';
+        setTimeout(() => { b.textContent = 'Reset scores'; }, 3000);
+        return;
+      }
+      resetArmed = 0; b.textContent = 'Reset scores';
+      H.teams.forEach((t) => { t.score = 0; });
+      save(); render(); broadcast();
+    });
 
     const beforeUnload = (e) => { if (H.players.size) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', beforeUnload);
 
     teardown = () => {
       H.closed = true;
+      clearInterval(beat);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('beforeunload', beforeUnload);
       sessionStorage.removeItem('host');
       if (H.peer) H.peer.destroy();
@@ -276,7 +385,8 @@
     $('join-error').textContent = '';
     $('btn-connect').disabled = false;
     show('join');
-    ($('join-code').value ? $('join-name') : $('join-code')).focus();
+    // Don't pop the keyboard over the screen on phones; only autofocus with a real keyboard.
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) ($('join-code').value ? $('join-name') : $('join-code')).focus();
   });
 
   $('join-code').addEventListener('input', (e) => {
@@ -290,12 +400,13 @@
     if (code.length !== 4) { $('join-error').textContent = 'The code is 4 letters.'; return; }
     if (!name) { $('join-error').textContent = 'Enter your name so the host knows who buzzed.'; return; }
     localStorage.setItem('player', JSON.stringify({ ...JSON.parse(localStorage.getItem('player') || '{}'), name }));
+    document.activeElement && document.activeElement.blur(); // close the phone keyboard
     startPlayer(code, name);
   });
 
   function startPlayer(code, name) {
     const P = {
-      peer: null, conn: null, state: null, closed: false, joined: false, retries: 0,
+      peer: null, conn: null, state: null, closed: false, joined: false, retries: 0, lastHeard: 0, reconnecting: false,
       team: (() => { const s = JSON.parse(localStorage.getItem('player') || '{}'); return s.code === code ? s.team : null; })(),
     };
     $('btn-connect').disabled = true;
@@ -311,7 +422,7 @@
 
     P.peer = new Peer();
     P.peer.on('open', connect);
-    P.peer.on('disconnected', () => { if (!P.closed) setTimeout(() => !P.peer.destroyed && P.peer.reconnect(), 1500); });
+    P.peer.on('disconnected', () => { if (!P.closed) setTimeout(() => !P.closed && !P.peer.destroyed && P.peer.disconnected && P.peer.reconnect(), 1500); });
     P.peer.on('error', (err) => {
       if (err.type === 'peer-unavailable') {
         if (P.joined) return retryLater();
@@ -329,6 +440,8 @@
     let joinTimer;
     function connect() {
       clearTimeout(joinTimer);
+      if (P.conn) { const old = P.conn; P.conn = null; try { old.close(); } catch (_) {} }
+      P.attemptAt = Date.now();
       const conn = P.peer.connect(PREFIX + code, { reliable: true });
       P.conn = conn;
       joinTimer = setTimeout(() => {
@@ -337,26 +450,52 @@
         cleanup(); failJoin('Could not connect to the host. Make sure you are on a network that allows calls, then try again.');
       }, 15000);
       conn.on('open', () => {
+        if (P.conn !== conn) return;
         clearTimeout(joinTimer);
-        P.retries = 0;
+        P.retries = 0; P.reconnecting = false; P.lastHeard = Date.now();
         conn.send({ type: 'hello', name, team: P.team });
       });
-      conn.on('data', onState);
+      conn.on('data', (msg) => {
+        if (P.conn !== conn) return;
+        P.lastHeard = Date.now();
+        if (msg && msg.type === 'ping') { conn.send({ type: 'ping' }); return; }
+        onState(msg);
+      });
       conn.on('close', () => { if (P.conn === conn && !P.closed) retryLater(); });
     }
 
     function retryLater() {
-      if (P.closed) return;
+      if (P.closed || P.reconnecting) return;
+      P.reconnecting = true;
       P.retries++;
-      if (P.retries > 10) { cleanup(); failJoin('Lost connection to the host.'); return; }
-      $('player-status').textContent = 'Reconnecting…';
+      // Keep trying while the host's phone may be asleep; the player can tap Leave at any time.
+      $('player-status').textContent = P.retries > 5 ? 'Waiting for the host to come back…' : 'Reconnecting…';
+      $('player-sub').textContent = '';
       $('buzzer').disabled = true;
-      setTimeout(() => { if (!P.closed && !P.peer.destroyed) connect(); }, 2000);
+      setTimeout(() => {
+        P.reconnecting = false;
+        if (P.closed || P.peer.destroyed) return;
+        if (P.peer.disconnected) P.peer.reconnect(); // 'open' will call connect()
+        else connect();
+      }, P.retries === 1 ? 300 : Math.min(2000 * P.retries, 6000));
     }
+
+    // Notice a silently dead link (common after a phone sleeps) and reconnect.
+    const watch = setInterval(() => {
+      if (!P.joined || P.closed) return;
+      if (P.conn && !P.conn.open && Date.now() - P.attemptAt < 10000) return; // still dialing
+      if (Date.now() - P.lastHeard > STALE_MS || !P.conn || !P.conn.open) retryLater();
+    }, HEARTBEAT_MS);
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || !P.joined || P.closed) return;
+      if (P.conn && P.conn.open) P.conn.send({ type: 'ping' });
+      setTimeout(() => { if (Date.now() - P.lastHeard > HEARTBEAT_MS * 2) retryLater(); }, 1500);
+    };
+    document.addEventListener('visibilitychange', onVisible);
 
     function onState(s) {
       if (!s || s.type !== 'state') return;
-      if (!P.joined) { P.joined = true; $('btn-connect').disabled = false; $('btn-connect').textContent = 'Connect'; }
+      if (!P.joined) { P.joined = true; Wake.on(); $('btn-connect').disabled = false; $('btn-connect').textContent = 'Connect'; }
       const prev = P.state;
       P.state = s;
       P.team = s.you ? s.you.team : null;
@@ -377,13 +516,34 @@
       });
     }
 
+    function renderLeaderboard() {
+      const s = P.state;
+      const list = $('leaderboard');
+      list.replaceChildren();
+      const ranked = s.teams.map((t, i) => ({ ...t, i })).sort((a, b) => b.score - a.score || a.i - b.i);
+      let rank = 0, last = null;
+      ranked.forEach((t, k) => {
+        if (t.score !== last) { rank = k + 1; last = t.score; }
+        const li = el('li', { className: t.i === P.team ? 'mine' : '' },
+          el('span', { className: 'rank', textContent: rank }),
+          el('span', { className: 'dot' }),
+          el('span', { className: 'name', textContent: t.name }),
+          el('span', { className: 'pts', textContent: t.score }));
+        li.style.setProperty('--c', t.color);
+        list.append(li);
+      });
+      $('leaderboard-card').hidden = s.phase === 'lobby' && s.teams.every((t) => !t.score);
+    }
+
     function renderBuzzer(prev) {
+      renderLeaderboard();
       const s = P.state, team = s.teams[P.team];
       const tag = $('player-team-tag');
       tag.textContent = team.name;
       tag.style.setProperty('--c', team.color);
       const bz = $('buzzer');
       const myTeamBuzzed = s.buzzes.find((b) => b.team === P.team);
+      const myTeamOut = (s.out || []).includes(P.team);
       const first = s.buzzes[0];
       bz.classList.remove('won');
       $('player-sub').textContent = '';
@@ -392,6 +552,10 @@
       if (s.phase === 'lobby') {
         bz.disabled = true;
         $('player-status').textContent = 'Waiting for the host to start…';
+      } else if (myTeamOut && s.phase === 'open') {
+        bz.disabled = true;
+        $('player-status').textContent = 'Not quite! Your team is out for this question.';
+        if (first) $('player-sub').textContent = s.teams[first.team].name + ' is answering now.';
       } else if (first && first.team === P.team) {
         bz.disabled = true; bz.classList.add('won');
         $('player-status').textContent = 'Your team buzzed first!';
@@ -406,7 +570,7 @@
       } else if (s.phase === 'open') {
         bz.disabled = false;
         $('player-status').textContent = 'Buzzer is live!';
-        if (prev && prev.phase !== 'open') vibrate(60);
+        if (prev && prev.phase !== 'open') { vibrate(60); beep(1200, 70); }
       } else {
         bz.disabled = true;
         $('player-status').textContent = 'Buzzer locked. Listen to the question…';
@@ -429,6 +593,8 @@
     function cleanup() {
       P.closed = true;
       clearTimeout(joinTimer);
+      clearInterval(watch);
+      document.removeEventListener('visibilitychange', onVisible);
       if (P.peer) P.peer.destroy();
     }
     teardown = cleanup;
