@@ -1,7 +1,8 @@
 /* Trivia Night: the full trivia game built on Trivia Buzzer.
  * The host prepares questions ahead of time (saved on their device). During the game the
  * host shows each question on every screen: players' phones and an optional TV display.
- * Teams buzz in, answer out loud, and the host gives the points.
+ * Teams buzz in and answer out loud. Each question has a points value: a right answer
+ * adds it to the team's score, a wrong answer takes it away.
  *
  * Host and players exchange small JSON messages through free public MQTT brokers over
  * secure WebSockets. Every message goes through several brokers at once, so if one is down
@@ -197,9 +198,10 @@
       list.append(li);
     });
   }
+  function signed(n) { return (n > 0 ? '+' : '−') + Math.abs(n); }
   function pointsText(n) { return n + (n === 1 ? ' point' : ' points'); }
   function awardSummary(awarded, teams) {
-    const parts = Object.entries(awarded || {}).map(([t, p]) => teams[t] && teams[t].name + ' +' + p).filter(Boolean);
+    const parts = Object.entries(awarded || {}).filter(([, p]) => p).map(([t, p]) => teams[t] && teams[t].name + ' ' + signed(p)).filter(Boolean);
     return parts.length ? parts.join(' · ') : 'No points this time';
   }
 
@@ -217,6 +219,7 @@
     return {
       text,
       answer: String(q.answer || '').trim().slice(0, 200),
+      points: clampInt(q.points, 0, 10000, 100),
       time: clampInt(q.time, 0, 600, 0),
       category: String(q.category || '').trim().slice(0, 40),
       image: safeUrl(q.image),
@@ -230,12 +233,12 @@
   }
 
   // Plain-text format, easy to type in Notes and paste in:
-  //   Q: question      A: answer      Time: 30      Category: x      Image: https://…
+  //   Q: question   A: answer   Points: 200   Time: 30   Category: x   Image: https://…
   // A line with no label is part of the question.
   function parseText(txt) {
     const out = [];
     String(txt || '').replace(/\r/g, '').split(/\n[ \t]*\n/).forEach((block) => {
-      const q = { text: '', answer: '', time: 0, category: '', image: '' };
+      const q = { text: '', answer: '', points: 100, time: 0, category: '', image: '' };
       block.split('\n').map((l) => l.trim()).filter(Boolean).forEach((line) => {
         const m = line.match(/^(q|question|a|answer|time|timer|category|cat|image|img|picture|points?|pts)\s*[:=]\s*(.*)$/i);
         if (!m) { q.text = q.text ? q.text + ' ' + line : line; return; }
@@ -244,7 +247,7 @@
         else if (k === 'a' || k === 'answer') q.answer = v;
         else if (k.startsWith('time')) q.time = parseInt(v, 10) || 0;
         else if (k.startsWith('cat')) q.category = v;
-        else if (k.startsWith('point') || k === 'pts') { /* the host gives points during the game */ }
+        else if (k.startsWith('point') || k === 'pts') q.points = v;
         else q.image = v;
       });
       const c = cleanQ(q);
@@ -259,6 +262,7 @@
       lines.push('Q: ' + q.text);
       if (q.image) lines.push('Image: ' + q.image);
       if (q.answer) lines.push('A: ' + q.answer);
+      lines.push('Points: ' + q.points);
       if (q.time) lines.push('Time: ' + q.time);
       return lines.join('\n');
     }).join('\n\n') + '\n';
@@ -291,7 +295,7 @@
       const list = $('q-list');
       list.replaceChildren();
       qs.forEach((q, i) => {
-        const meta = [];
+        const meta = [pointsText(q.points)];
         if (q.time) meta.push(q.time + 's to buzz');
         if (q.category) meta.push(q.category);
         if (q.image) meta.push('Picture');
@@ -302,7 +306,7 @@
         const body = el('button', { className: 'q-body' },
           el('strong', { textContent: q.text }),
           el('small', { textContent: 'Answer: ' + (q.answer || '—') }),
-          meta.length ? el('small', { className: 'meta', textContent: meta.join(' · ') }) : '');
+          el('small', { className: 'meta', textContent: meta.join(' · ') }));
         body.onclick = () => edit(i);
         list.append(el('li', { className: 'q-item' }, el('span', { className: 'q-num', textContent: i + 1 }), body, el('span', { className: 'q-move' }, up, down)));
       });
@@ -313,10 +317,11 @@
 
     function edit(i) {
       editing = i;
-      const q = i >= 0 ? qs[i] : { text: '', answer: '', time: 0, category: '', image: '' };
+      const q = i >= 0 ? qs[i] : { text: '', answer: '', points: 100, time: 0, category: '', image: '' };
       $('qe-title').textContent = i >= 0 ? 'Question ' + (i + 1) : 'New question';
       $('qe-text').value = q.text;
       $('qe-answer').value = q.answer;
+      setSelect('qe-points', q.points);
       setSelect('qe-time', q.time);
       $('qe-category').value = q.category;
       $('qe-image').value = q.image;
@@ -328,7 +333,7 @@
     }
     function setSelect(id, v) {
       const s = $(id);
-      if (![...s.options].some((o) => Number(o.value) === Number(v))) s.append(el('option', { value: v, textContent: v + ' sec' }));
+      if (![...s.options].some((o) => Number(o.value) === Number(v))) s.append(el('option', { value: v, textContent: id === 'qe-time' ? v + ' sec' : String(v) }));
       s.value = String(v);
     }
     function previewImage() {
@@ -339,7 +344,7 @@
       e.preventDefault();
       const raw = {
         text: $('qe-text').value, answer: $('qe-answer').value,
-        time: $('qe-time').value, category: $('qe-category').value, image: $('qe-image').value,
+        points: $('qe-points').value, time: $('qe-time').value, category: $('qe-category').value, image: $('qe-image').value,
       };
       if (!raw.text.trim()) { $('qe-error').textContent = 'Type the question.'; return; }
       if (raw.image.trim() && !safeUrl(raw.image)) { $('qe-error').textContent = 'The picture link should start with https://'; return; }
@@ -420,6 +425,7 @@
       out: [], // teams marked wrong for the current question
       deadline: 0, // local time the timer runs out (0 = no timer)
       result: saved?.result || null, // { awarded: { team: points } } once revealed
+      delta: saved?.delta || {}, // points won or lost by each team on this question
       ready: false,
     };
     function defaultTeams(n) {
@@ -429,7 +435,7 @@
     function save() {
       sessionStorage.setItem('tn-host', JSON.stringify({
         code: H.code, teams: H.teams, questions: H.questions, qi: H.qi, started: H.started,
-        phase: H.phase === 'open' ? 'locked' : H.phase, result: H.result,
+        phase: H.phase === 'open' ? 'locked' : H.phase, result: H.result, delta: H.delta,
       }));
     }
 
@@ -555,10 +561,11 @@
           qi: H.qi,
           qn: H.questions.length,
           // Never the answer here: players only get it in `reveal`.
-          q: showQ ? { text: q.text, time: q.time, category: q.category, image: q.image } : null,
+          q: showQ ? { text: q.text, points: q.points, time: q.time, category: q.category, image: q.image } : null,
           left: H.phase === 'open' && H.deadline ? Math.max(0, H.deadline - Date.now()) : 0,
           out: H.out,
           buzzes: H.buzzes.map((b) => ({ team: b.team, name: b.name, pid: b.id })),
+          delta: H.delta,
           reveal: H.phase === 'reveal' && q ? { answer: q.answer, awarded: H.result?.awarded || {} } : null,
           roster,
         });
@@ -651,7 +658,7 @@
       }
 
       $('hg-progress').textContent = 'Question ' + (H.qi + 1) + ' of ' + n;
-      $('hg-points').textContent = q.time ? q.time + 's to buzz' : '';
+      $('hg-points').textContent = pointsText(q.points) + (q.time ? ' · ' + q.time + 's' : '');
       $('hg-qcard').hidden = false;
       $('hg-qcard').classList.toggle('preview', p === 'ready');
       fillQuestion('hg', q);
@@ -687,7 +694,8 @@
         $('host-result-label').textContent = 'First to buzz';
         $('host-result-team').textContent = team.name;
         $('host-result-player').textContent = first.name;
-        $('award-label').textContent = 'Correct? Give ' + team.name + ':';
+        $('btn-correct').textContent = 'Correct  +' + q.points;
+        $('btn-wrong').textContent = 'Wrong  −' + q.points;
         $('award').hidden = false;
         $('hg-main').hidden = true;
       } else if (p === 'open') {
@@ -750,7 +758,12 @@
     }
 
     /* ---- game flow ---- */
-    function clearQuestion() { H.buzzes = []; H.out = []; H.deadline = 0; H.result = null; }
+    function clearQuestion() { H.buzzes = []; H.out = []; H.deadline = 0; H.result = null; H.delta = {}; }
+    // Points won or lost by each team on the current question.
+    function score(team, pts) {
+      H.teams[team].score = (H.teams[team].score || 0) + pts;
+      H.delta[team] = (H.delta[team] || 0) + pts;
+    }
     function goTo(qi) {
       H.qi = qi; clearQuestion();
       H.phase = qi < H.questions.length ? 'ready' : 'final';
@@ -766,7 +779,7 @@
       save(); render(); broadcast();
     }
     function reveal() {
-      H.result = { awarded: {} };
+      H.result = { awarded: { ...H.delta } };
       H.phase = 'reveal'; H.buzzes = [];
       save(); render(); broadcast();
     }
@@ -807,20 +820,18 @@
     });
     on('hg-skip', () => goTo(H.qi + 1));
     on('hg-prev', () => { if (H.qi > 0) goTo(H.qi - 1); });
-    document.querySelectorAll('.award-btn').forEach((b) => {
-      b.onclick = () => {
-        const first = H.buzzes[0], pts = Number(b.dataset.points);
-        if (!first || !pts || !Q()) return;
-        H.teams[first.team].score = (H.teams[first.team].score || 0) + pts;
-        H.result = { awarded: { [first.team]: pts } };
-        H.phase = 'reveal'; H.buzzes = [];
-        save(); render(); broadcast();
-      };
+    on('btn-correct', () => {
+      const first = H.buzzes[0], q = Q();
+      if (!first || !q) return;
+      score(first.team, q.points);
+      reveal();
     });
     on('btn-wrong', () => {
-      const first = H.buzzes.shift();
-      if (!first) return;
+      const first = H.buzzes.shift(), q = Q();
+      if (!first || !q) return;
+      score(first.team, -q.points);
       H.out.push(first.team);
+      save();
       H.phase = H.deadline && Date.now() >= H.deadline && !H.buzzes.length ? 'locked' : 'open';
       render(); broadcast();
     });
@@ -1009,7 +1020,7 @@
       bz.classList.remove('won');
       sub.textContent = '';
       $('pl-progressbar').hidden = s.phase === 'lobby' || s.phase === 'final' || !s.qn;
-      $('pl-progress').textContent = 'Question ' + (s.qi + 1) + ' of ' + s.qn;
+      $('pl-progress').textContent = 'Question ' + (s.qi + 1) + ' of ' + s.qn + (q && q.points ? ' · ' + pointsText(q.points) : '');
       $('pl-qcard').hidden = !q;
       if (q) fillQuestion('pl', q);
       if (s.phase === 'open') drawTimer('pl-timer', P.end, P.total); else $('pl-timer').hidden = true;
@@ -1037,10 +1048,10 @@
         return;
       }
       if (s.phase === 'reveal') {
-        const got = s.reveal.awarded[P.team];
-        status.textContent = got ? '✅ Your team got it! +' + got : 'Not this time.';
+        const got = s.reveal.awarded[P.team] || 0;
+        status.textContent = got > 0 ? '✅ Your team got it! +' + got : got < 0 ? '❌ Your team lost ' + -got + ' points.' : 'Not this time.';
         sub.textContent = 'Answer: ' + (s.reveal.answer || '—');
-        if (prev && prev.phase !== 'reveal') vibrate(got ? [80, 40, 80] : 40);
+        if (prev && prev.phase !== 'reveal') vibrate(got > 0 ? [80, 40, 80] : 40);
         return;
       }
 
@@ -1050,7 +1061,8 @@
       const first = s.buzzes[0];
       if (myTeamOut) {
         bz.disabled = true;
-        status.textContent = 'Not quite! Your team is out for this question.';
+        const lost = s.delta && s.delta[P.team];
+        status.textContent = lost < 0 ? '❌ Wrong! Your team lost ' + -lost + ' points.' : 'Not quite! Your team is out for this question.';
         if (first) sub.textContent = s.teams[first.team].name + ' is answering now.';
       } else if (first && first.team === P.team) {
         bz.disabled = true; bz.classList.add('won');
@@ -1176,7 +1188,7 @@
         });
       }
       if (!q) return;
-      $('tv-progress').textContent = 'Question ' + (s.qi + 1) + ' of ' + s.qn;
+      $('tv-progress').textContent = 'Question ' + (s.qi + 1) + ' of ' + s.qn + ' · ' + pointsText(q.points);
       fillQuestion('tv', q);
       if (s.phase === 'open') drawTimer('tv-timer', D.end, D.total); else $('tv-timer').hidden = true;
 
@@ -1196,7 +1208,8 @@
         if (!prev || !prev.buzzes.length) beep(880, 150);
       } else {
         banner.replaceChildren(el('small', { textContent: s.phase === 'open' ? 'Buzzer is open' : 'Buzzer locked' }),
-          el('strong', { textContent: s.phase === 'open' ? 'Buzz in!' : 'Listen to the host' }));
+          el('strong', { textContent: s.phase === 'open' ? 'Buzz in!' : 'Listen to the host' }),
+          Object.keys(s.delta || {}).length ? el('span', { textContent: 'Wrong: ' + awardSummary(s.delta, s.teams) }) : '');
         if (s.phase === 'open') banner.classList.add('open');
       }
     }

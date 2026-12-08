@@ -10,11 +10,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trivia">
 <meta name="format-detection" content="telephone=no">
-<link rel="manifest" href="manifest.webmanifest?v=g2">
+<link rel="manifest" href="manifest.webmanifest?v=g3">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Trivia Night</title>
-<link rel="stylesheet" href="style.css?v=g2">
+<link rel="stylesheet" href="style.css?v=g3">
 </head>
 <body>
 <main id="app">
@@ -67,16 +67,21 @@
 
       <div class="grid2">
         <div>
+          <label class="label" for="qe-points">Points</label>
+          <select id="qe-points" class="input">
+            <option>50</option><option selected>100</option><option>150</option><option>200</option><option>250</option><option>300</option><option>400</option><option>500</option><option>1000</option>
+          </select>
+        </div>
+        <div>
           <label class="label" for="qe-time">Time to buzz in</label>
           <select id="qe-time" class="input">
             <option value="0" selected>None</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="20">20 sec</option><option value="30">30 sec</option><option value="45">45 sec</option><option value="60">1 min</option><option value="120">2 min</option>
           </select>
         </div>
-        <div>
-          <label class="label" for="qe-category">Category</label>
-          <input id="qe-category" class="input" maxlength="40" placeholder="Optional" autocomplete="off">
-        </div>
       </div>
+      <p class="hint left small-hint">Right answer: the team gets these points. Wrong answer: the team loses them.</p>
+      <label class="label" for="qe-category">Category <span class="muted-note">(optional)</span></label>
+      <input id="qe-category" class="input" maxlength="40" placeholder="Geography" autocomplete="off">
       <label class="label" for="qe-image">Picture link <span class="muted-note">(optional, https://…)</span></label>
       <input id="qe-image" class="input" maxlength="500" placeholder="https://example.com/picture.jpg" autocomplete="off" inputmode="url">
       <img id="qe-image-preview" class="qimg" alt="" hidden>
@@ -94,6 +99,7 @@
     <p class="hint left">Put a blank line between questions. Only the <code>Q:</code> line is needed; the others are optional.</p>
 <pre class="example">Q: What is the capital of Australia?
 A: Canberra
+Points: 200
 Category: Geography
 
 Q: Which planet is closest to the sun?
@@ -162,13 +168,8 @@ Time: 20</pre>
       <p class="result-team" id="host-result-team"></p>
       <p class="result-player" id="host-result-player"></p>
       <div class="award" id="award" hidden>
-        <p class="award-label" id="award-label">Correct? Give points:</p>
-        <div class="award-points">
-          <button class="btn award-btn" data-points="50">+50</button>
-          <button class="btn award-btn" data-points="100">+100</button>
-          <button class="btn award-btn" data-points="200">+200</button>
-        </div>
-        <button class="btn ghost" id="btn-wrong">Wrong, next team</button>
+        <button class="btn award-btn" id="btn-correct">Correct</button>
+        <button class="btn award-btn wrong" id="btn-wrong">Wrong</button>
       </div>
     </div>
     <ol id="buzz-order" class="buzz-order"></ol>
@@ -296,6 +297,6 @@ Time: 20</pre>
 
 <script src="vendor/mqtt.min.js?v=5.17.0"></script>
 <script src="vendor/qrcode.js?v=2.0.4"></script>
-<script src="app.js?v=g2"></script>
+<script src="app.js?v=g3"></script>
 </body>
 </html>
