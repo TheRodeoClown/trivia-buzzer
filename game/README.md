@@ -10,7 +10,7 @@ a TV or laptop the whole room can see.
 
 Tap **Set up questions** on the home screen (or **Edit questions** in the host lobby).
 
-- Each question has the question text, the answer (only the host sees it) and a points value (50 to 1000). A right answer adds those points to the team's score; a wrong answer takes them away. You can also add a time limit to buzz in, a category and a picture link.
+- Each question has the question text, the answer (only the host sees it) and a points value (50 to 1000). A right answer adds those points to the team's score; a wrong answer takes them away. Teams get 30 seconds to buzz in unless you change it (or pick None). You can also add a category and a picture link.
 - **Paste a list** to add many at once, **Save to a file** to back them up, and **Open a file** to load them on another phone. Questions are saved on the host's device.
 - **Add sample questions** loads 8 ready-made ones to try it out.
 
@@ -48,5 +48,5 @@ Players never receive the answer before the host reveals it. If the host's page 
 ## Notes
 
 - Uses its own channel (`trivia-night-v1/`) and its own saved data, so it never mixes with the live buzzer.
-- Scripts and styles are version-pinned (`?v=g6`). Bump the number on every change so phones don't keep a stale copy.
+- Scripts and styles are version-pinned (`?v=g7`). Bump the number on every change so phones don't keep a stale copy.
 - Same free MQTT brokers as the buzzer. For local testing only, `?broker=ws://localhost:9001` points it at a local broker (ignored on any other host).

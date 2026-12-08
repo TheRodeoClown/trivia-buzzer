@@ -10,11 +10,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trivia">
 <meta name="format-detection" content="telephone=no">
-<link rel="manifest" href="manifest.webmanifest?v=g6">
+<link rel="manifest" href="manifest.webmanifest?v=g7">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Trivia Night</title>
-<link rel="stylesheet" href="style.css?v=g6">
+<link rel="stylesheet" href="style.css?v=g7">
 </head>
 <body>
 <div class="snow" aria-hidden="true"></div>
@@ -77,7 +77,7 @@
         <div>
           <label class="label" for="qe-time">Time to buzz in</label>
           <select id="qe-time" class="input">
-            <option value="0" selected>None</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="20">20 sec</option><option value="30">30 sec</option><option value="45">45 sec</option><option value="60">1 min</option><option value="120">2 min</option>
+            <option value="0">None</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="20">20 sec</option><option value="30" selected>30 sec</option><option value="45">45 sec</option><option value="60">1 min</option><option value="120">2 min</option>
           </select>
         </div>
       </div>
@@ -98,7 +98,7 @@
   <section id="screen-qpaste" class="screen">
     <button class="back" id="qp-cancel">&larr; Cancel</button>
     <h2>Paste a list</h2>
-    <p class="hint left">Put a blank line between questions. Only the <code>Q:</code> line is needed; the others are optional.</p>
+    <p class="hint left">Put a blank line between questions. Only the <code>Q:</code> line is needed; the others are optional. Time is 30 seconds unless you write another number, or <code>Time: none</code> for no limit.</p>
 <pre class="example">Q: What is the capital of Australia?
 A: Canberra
 Points: 200
@@ -304,6 +304,6 @@ Time: 20</pre>
 
 <script src="vendor/mqtt.min.js?v=5.17.0"></script>
 <script src="vendor/qrcode.js?v=2.0.4"></script>
-<script src="app.js?v=g6"></script>
+<script src="app.js?v=g7"></script>
 </body>
 </html>

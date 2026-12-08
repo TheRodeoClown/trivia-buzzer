@@ -207,6 +207,7 @@
 
   /* ============================ QUESTIONS ============================ */
   const QKEY = 'tn-questions';
+  const DEFAULT_TIME = 30; // seconds to buzz in, unless the question says otherwise
   function clampInt(v, lo, hi, dflt) { v = parseInt(v, 10); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : dflt; }
   function safeUrl(u) {
     u = String(u || '').trim();
@@ -220,7 +221,7 @@
       text,
       answer: String(q.answer || '').trim().slice(0, 200),
       points: clampInt(q.points, 0, 10000, 100),
-      time: clampInt(q.time, 0, 600, 0),
+      time: q.time === undefined || q.time === '' ? DEFAULT_TIME : clampInt(q.time, 0, 600, DEFAULT_TIME),
       category: String(q.category || '').trim().slice(0, 40),
       image: safeUrl(q.image),
     };
@@ -238,14 +239,14 @@
   function parseText(txt) {
     const out = [];
     String(txt || '').replace(/\r/g, '').split(/\n[ \t]*\n/).forEach((block) => {
-      const q = { text: '', answer: '', points: 100, time: 0, category: '', image: '' };
+      const q = { text: '', answer: '', points: 100, time: DEFAULT_TIME, category: '', image: '' };
       block.split('\n').map((l) => l.trim()).filter(Boolean).forEach((line) => {
         const m = line.match(/^(q|question|a|answer|time|timer|category|cat|image|img|picture|points?|pts)\s*[:=]\s*(.*)$/i);
         if (!m) { q.text = q.text ? q.text + ' ' + line : line; return; }
         const k = m[1].toLowerCase(), v = m[2].trim();
         if (k === 'q' || k === 'question') q.text = q.text ? q.text + ' ' + v : v;
         else if (k === 'a' || k === 'answer') q.answer = v;
-        else if (k.startsWith('time')) q.time = parseInt(v, 10) || 0;
+        else if (k.startsWith('time')) q.time = parseInt(v, 10) || 0; // "Time: none" or 0 = no limit
         else if (k.startsWith('cat')) q.category = v;
         else if (k.startsWith('point') || k === 'pts') q.points = v;
         else q.image = v;
@@ -263,7 +264,7 @@
       if (q.image) lines.push('Image: ' + q.image);
       if (q.answer) lines.push('A: ' + q.answer);
       lines.push('Points: ' + q.points);
-      if (q.time) lines.push('Time: ' + q.time);
+      lines.push('Time: ' + (q.time || 'none'));
       return lines.join('\n');
     }).join('\n\n') + '\n';
   }
@@ -317,7 +318,7 @@
 
     function edit(i) {
       editing = i;
-      const q = i >= 0 ? qs[i] : { text: '', answer: '', points: 100, time: 0, category: '', image: '' };
+      const q = i >= 0 ? qs[i] : { text: '', answer: '', points: 100, time: DEFAULT_TIME, category: '', image: '' };
       $('qe-title').textContent = i >= 0 ? 'Question ' + (i + 1) : 'New question';
       $('qe-text').value = q.text;
       $('qe-answer').value = q.answer;
