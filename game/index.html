@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12131a">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trivia">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest?v=g2">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Trivia Night</title>
+<link rel="stylesheet" href="style.css?v=g2">
+</head>
+<body>
+<main id="app">
+
+  <!-- HOME -->
+  <section id="screen-home" class="screen active">
+    <h1 class="logo">Trivia<span>Night</span></h1>
+    <p class="sub">Prepare questions, show them on every screen, buzz in and keep score.</p>
+    <div class="stack">
+      <button class="btn big primary" id="btn-host">Host a game</button>
+      <button class="btn big" id="btn-join">Join a game</button>
+      <button class="btn" id="btn-questions">Set up questions <span class="count" id="home-qcount"></span></button>
+      <button class="btn ghost" id="btn-tv">Show on a TV or big screen</button>
+    </div>
+  </section>
+
+  <!-- QUESTIONS: LIST -->
+  <section id="screen-questions" class="screen">
+    <button class="back" id="q-back">&larr; Back</button>
+    <h2>Your questions</h2>
+    <p class="hint left">Saved on this device. Players never see the answers until you reveal them.</p>
+    <div class="stack">
+      <button class="btn primary" id="q-add">+ Add a question</button>
+    </div>
+    <ol id="q-list" class="q-list"></ol>
+    <p class="hint" id="q-empty">No questions yet. Add one, paste a list, or load the sample questions.</p>
+    <div class="card">
+      <p class="label">Import &amp; export</p>
+      <div class="grid2">
+        <button class="btn" id="q-paste">Paste a list</button>
+        <button class="btn" id="q-file">Open a file</button>
+        <button class="btn" id="q-download">Save to a file</button>
+        <button class="btn" id="q-sample">Add sample questions</button>
+      </div>
+      <input type="file" id="q-file-input" accept=".txt,text/plain,.json,application/json" hidden>
+      <button class="link small" id="q-clear">Delete all questions</button>
+    </div>
+  </section>
+
+  <!-- QUESTIONS: EDIT ONE -->
+  <section id="screen-qedit" class="screen">
+    <button class="back" id="qe-cancel">&larr; Cancel</button>
+    <h2 id="qe-title">New question</h2>
+    <form id="qe-form" class="stack">
+      <label class="label" for="qe-text">Question</label>
+      <textarea id="qe-text" class="input" rows="3" maxlength="500" placeholder="What is the capital of Australia?"></textarea>
+
+      <label class="label" for="qe-answer">Answer <span class="muted-note">(only you see it)</span></label>
+      <input id="qe-answer" class="input" maxlength="200" placeholder="Canberra" autocomplete="off">
+
+      <div class="grid2">
+        <div>
+          <label class="label" for="qe-time">Time to buzz in</label>
+          <select id="qe-time" class="input">
+            <option value="0" selected>None</option><option value="10">10 sec</option><option value="15">15 sec</option><option value="20">20 sec</option><option value="30">30 sec</option><option value="45">45 sec</option><option value="60">1 min</option><option value="120">2 min</option>
+          </select>
+        </div>
+        <div>
+          <label class="label" for="qe-category">Category</label>
+          <input id="qe-category" class="input" maxlength="40" placeholder="Optional" autocomplete="off">
+        </div>
+      </div>
+      <label class="label" for="qe-image">Picture link <span class="muted-note">(optional, https://…)</span></label>
+      <input id="qe-image" class="input" maxlength="500" placeholder="https://example.com/picture.jpg" autocomplete="off" inputmode="url">
+      <img id="qe-image-preview" class="qimg" alt="" hidden>
+
+      <p class="hint error" id="qe-error"></p>
+      <button class="btn big primary" type="submit">Save question</button>
+      <button class="btn ghost" type="button" id="qe-delete" hidden>Delete this question</button>
+    </form>
+  </section>
+
+  <!-- QUESTIONS: PASTE -->
+  <section id="screen-qpaste" class="screen">
+    <button class="back" id="qp-cancel">&larr; Cancel</button>
+    <h2>Paste a list</h2>
+    <p class="hint left">Put a blank line between questions. Only the <code>Q:</code> line is needed; the others are optional.</p>
+<pre class="example">Q: What is the capital of Australia?
+A: Canberra
+Category: Geography
+
+Q: Which planet is closest to the sun?
+A: Mercury
+Time: 20</pre>
+    <textarea id="qp-text" class="input mono" rows="12" placeholder="Paste your questions here"></textarea>
+    <p class="hint" id="qp-status"></p>
+    <div class="grid2">
+      <button class="btn primary" id="qp-add">Add to my list</button>
+      <button class="btn" id="qp-replace">Replace my list</button>
+    </div>
+  </section>
+
+  <!-- HOST: SETUP / LOBBY -->
+  <section id="screen-host-lobby" class="screen">
+    <button class="back" data-back>&larr; Back</button>
+    <p class="label">Join code</p>
+    <div class="code" id="host-code">····</div>
+    <div class="qr" id="host-qr" hidden aria-label="QR code to join this game"></div>
+    <p class="hint" id="host-status">Connecting…</p>
+    <button class="btn" id="btn-share" hidden>Share join link</button>
+
+    <div class="card">
+      <p class="label">Questions</p>
+      <p class="qsummary" id="lobby-qsummary"></p>
+      <button class="btn" id="btn-edit-questions">Edit questions</button>
+    </div>
+
+    <div class="card">
+      <label class="label" for="team-count">Number of teams</label>
+      <div class="stepper">
+        <button class="btn" id="team-minus" aria-label="Fewer teams">−</button>
+        <span id="team-count">4</span>
+        <button class="btn" id="team-plus" aria-label="More teams">+</button>
+      </div>
+      <div id="team-names" class="team-names"></div>
+    </div>
+
+    <div class="card">
+      <p class="label">Players (<span id="player-count">0</span>)</p>
+      <div id="lobby-teams" class="team-grid"></div>
+    </div>
+
+    <p class="hint">Got a TV or laptop? Open this site on it, tap <strong>Show on a TV</strong> and enter the code. It shows the questions and scores to the room.</p>
+    <button class="btn big primary" id="btn-start">Start game</button>
+    <button class="btn" id="btn-resume" hidden>Resume game</button>
+  </section>
+
+  <!-- HOST: GAME -->
+  <section id="screen-host-game" class="screen">
+    <div class="topbar">
+      <button class="link" id="btn-show-qr">Code <strong id="host-code-small"></strong> · Show QR</button>
+      <span id="host-player-count"></span>
+    </div>
+    <div class="progress"><span id="hg-progress"></span><span class="pill" id="hg-points"></span></div>
+    <div class="qcard" id="hg-qcard">
+      <p class="qcat" id="hg-cat"></p>
+      <p class="qtext" id="hg-qtext"></p>
+      <img class="qimg" id="hg-qimg" alt="" hidden>
+      <p class="host-answer" id="hg-answer"></p>
+      <div class="timer" id="hg-timer" hidden><div class="timer-bar"><span></span></div><b></b></div>
+    </div>
+    <p class="hint" id="hg-hint"></p>
+    <div id="host-result" class="result idle">
+      <p class="result-label" id="host-result-label"></p>
+      <p class="result-team" id="host-result-team"></p>
+      <p class="result-player" id="host-result-player"></p>
+      <div class="award" id="award" hidden>
+        <p class="award-label" id="award-label">Correct? Give points:</p>
+        <div class="award-points">
+          <button class="btn award-btn" data-points="50">+50</button>
+          <button class="btn award-btn" data-points="100">+100</button>
+          <button class="btn award-btn" data-points="200">+200</button>
+        </div>
+        <button class="btn ghost" id="btn-wrong">Wrong, next team</button>
+      </div>
+    </div>
+    <ol id="buzz-order" class="buzz-order"></ol>
+    <div class="stack">
+      <button class="btn big primary" id="hg-main"></button>
+      <button class="btn" id="hg-second" hidden></button>
+    </div>
+    <div class="row-links">
+      <button class="link small" id="hg-prev">&larr; Previous question</button>
+      <button class="link small" id="hg-skip">Skip question &rarr;</button>
+    </div>
+    <div class="card">
+      <p class="label">Scores</p>
+      <div id="scoreboard" class="scoreboard"></div>
+      <button class="link small" id="btn-reset-scores">Reset scores</button>
+    </div>
+    <button class="btn ghost" id="btn-back-lobby">Back to lobby</button>
+  </section>
+
+  <!-- PLAYER: ENTER CODE -->
+  <section id="screen-join" class="screen">
+    <button class="back" data-back>&larr; Back</button>
+    <h2>Join a game</h2>
+    <form id="join-form" class="stack">
+      <input id="join-code" class="input code-input" maxlength="4" placeholder="CODE" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" inputmode="text" enterkeyhint="next" aria-label="Join code">
+      <input id="join-name" class="input" maxlength="20" placeholder="Your name" autocomplete="nickname" autocorrect="off" enterkeyhint="go" aria-label="Your name">
+      <button class="btn big primary" type="submit" id="btn-connect">Connect</button>
+    </form>
+    <p class="hint error" id="join-error"></p>
+  </section>
+
+  <!-- PLAYER: PICK TEAM -->
+  <section id="screen-team" class="screen">
+    <button class="back" data-back>&larr; Leave</button>
+    <h2>Pick your team</h2>
+    <div id="team-buttons" class="stack"></div>
+  </section>
+
+  <!-- PLAYER: PLAY -->
+  <section id="screen-play" class="screen">
+    <div class="topbar">
+      <span id="player-team-tag" class="tag"></span>
+      <button class="link" id="btn-change-team">Change team</button>
+    </div>
+    <div class="progress" id="pl-progressbar" hidden><span id="pl-progress"></span></div>
+    <div class="qcard" id="pl-qcard" hidden>
+      <p class="qcat" id="pl-cat"></p>
+      <p class="qtext" id="pl-qtext"></p>
+      <img class="qimg" id="pl-qimg" alt="" hidden>
+      <div class="timer" id="pl-timer" hidden><div class="timer-bar"><span></span></div><b></b></div>
+    </div>
+    <p class="hint" id="player-status">Waiting for the host to start…</p>
+    <button id="buzzer" class="buzzer" disabled>BUZZ</button>
+    <p class="hint" id="player-sub"></p>
+    <div class="card leaderboard" id="leaderboard-card" hidden>
+      <p class="label">Leaderboard</p>
+      <ol id="leaderboard" class="leaderboard-list"></ol>
+    </div>
+    <button class="btn ghost" id="btn-leave">Leave game</button>
+  </section>
+
+  <!-- TV: ENTER CODE -->
+  <section id="screen-tv-join" class="screen">
+    <button class="back" data-back>&larr; Back</button>
+    <h2>Show on a TV</h2>
+    <p class="hint left">Open this on a laptop or smart TV the whole room can see, and enter the host's code. It shows the questions, the timer, who buzzed and the scores. Nobody can play from this screen.</p>
+    <form id="tv-form" class="stack">
+      <input id="tv-code" class="input code-input" maxlength="4" placeholder="CODE" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Join code">
+      <button class="btn big primary" type="submit" id="btn-tv-connect">Show this game</button>
+    </form>
+    <p class="hint error" id="tv-error"></p>
+  </section>
+
+  <!-- TV: DISPLAY -->
+  <section id="screen-tv" class="screen">
+    <div class="tv">
+      <div class="tv-main">
+        <div id="tv-lobby" class="tv-lobby">
+          <h1 class="logo small">Trivia<span>Night</span></h1>
+          <div class="tv-join">
+            <div class="qr big" id="tv-qr"></div>
+            <div>
+              <p class="label">Scan to join, or enter the code</p>
+              <div class="code" id="tv-code-big"></div>
+              <p class="hint left" id="tv-url"></p>
+            </div>
+          </div>
+          <p class="tv-status" id="tv-lobby-status">Waiting for the host to start…</p>
+        </div>
+        <div id="tv-question" class="tv-question" hidden>
+          <div class="progress"><span id="tv-progress"></span></div>
+          <p class="qcat" id="tv-cat"></p>
+          <p class="qtext" id="tv-qtext"></p>
+          <img class="qimg" id="tv-qimg" alt="" hidden>
+          <div class="timer" id="tv-timer" hidden><div class="timer-bar"><span></span></div><b></b></div>
+          <div class="tv-banner" id="tv-banner" hidden></div>
+        </div>
+        <div id="tv-final" class="tv-final" hidden>
+          <p class="label">Final scores</p>
+          <h2 class="tv-winner" id="tv-winner"></h2>
+          <ol class="podium" id="tv-podium"></ol>
+        </div>
+      </div>
+      <aside class="tv-side">
+        <p class="label">Scores <span id="tv-codetag"></span></p>
+        <ol id="tv-scores" class="leaderboard-list"></ol>
+        <button class="link small" id="tv-exit">Exit</button>
+      </aside>
+    </div>
+  </section>
+
+</main>
+<div id="qr-overlay" class="overlay" hidden>
+  <div class="overlay-card">
+    <p class="label">Scan to join</p>
+    <div class="qr big" id="overlay-qr"></div>
+    <div class="code" id="overlay-code"></div>
+    <div class="stack">
+      <button class="btn" id="btn-share-overlay">Share join link</button>
+      <button class="btn primary" id="btn-close-qr">Done</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script src="vendor/mqtt.min.js?v=5.17.0"></script>
+<script src="vendor/qrcode.js?v=2.0.4"></script>
+<script src="app.js?v=g2"></script>
+</body>
+</html>
