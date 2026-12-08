@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Trivia Buzzer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+
+  <!-- HOME -->
+  <section id="screen-home" class="screen active">
+    <h1 class="logo">Trivia<span>Buzzer</span></h1>
+    <p class="sub">One host, many teams, one winner per question.</p>
+    <div class="stack">
+      <button class="btn big primary" id="btn-host">Host a game</button>
+      <button class="btn big" id="btn-join">Join a game</button>
+    </div>
+  </section>
+
+  <!-- HOST: SETUP / LOBBY -->
+  <section id="screen-host-lobby" class="screen">
+    <button class="back" data-back>&larr; Back</button>
+    <p class="label">Join code</p>
+    <div class="code" id="host-code">····</div>
+    <p class="hint" id="host-status">Connecting…</p>
+
+    <div class="card">
+      <label class="label" for="team-count">Number of teams</label>
+      <div class="stepper">
+        <button class="btn" id="team-minus" aria-label="Fewer teams">−</button>
+        <span id="team-count">4</span>
+        <button class="btn" id="team-plus" aria-label="More teams">+</button>
+      </div>
+      <div id="team-names" class="team-names"></div>
+    </div>
+
+    <div class="card">
+      <p class="label">Players (<span id="player-count">0</span>)</p>
+      <div id="lobby-teams" class="team-grid"></div>
+    </div>
+
+    <button class="btn big primary" id="btn-start">Start game</button>
+  </section>
+
+  <!-- HOST: GAME -->
+  <section id="screen-host-game" class="screen">
+    <div class="topbar">
+      <span>Code <strong id="host-code-small"></strong></span>
+      <span id="host-player-count"></span>
+    </div>
+    <div id="host-result" class="result idle">
+      <p class="result-label" id="host-result-label">Buzzer locked</p>
+      <p class="result-team" id="host-result-team">Unlock when the question is read</p>
+      <p class="result-player" id="host-result-player"></p>
+    </div>
+    <ol id="buzz-order" class="buzz-order"></ol>
+    <div class="stack">
+      <button class="btn big primary" id="btn-unlock">Unlock buzzer</button>
+      <button class="btn" id="btn-lock" hidden>Lock buzzer</button>
+    </div>
+    <div class="card">
+      <p class="label">Teams</p>
+      <div id="game-teams" class="team-grid"></div>
+    </div>
+    <button class="btn ghost" id="btn-back-lobby">Back to lobby</button>
+  </section>
+
+  <!-- PLAYER: ENTER CODE -->
+  <section id="screen-join" class="screen">
+    <button class="back" data-back>&larr; Back</button>
+    <h2>Join a game</h2>
+    <form id="join-form" class="stack">
+      <input id="join-code" class="input code-input" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input id="join-name" class="input" maxlength="20" placeholder="Your name" autocomplete="off">
+      <button class="btn big primary" type="submit" id="btn-connect">Connect</button>
+    </form>
+    <p class="hint error" id="join-error"></p>
+  </section>
+
+  <!-- PLAYER: PICK TEAM -->
+  <section id="screen-team" class="screen">
+    <button class="back" data-back>&larr; Leave</button>
+    <h2>Pick your team</h2>
+    <div id="team-buttons" class="stack"></div>
+  </section>
+
+  <!-- PLAYER: BUZZER -->
+  <section id="screen-buzzer" class="screen">
+    <div class="topbar">
+      <span id="player-team-tag" class="tag"></span>
+      <button class="link" id="btn-change-team">Change team</button>
+    </div>
+    <p class="hint" id="player-status">Waiting for the host to start…</p>
+    <button id="buzzer" class="buzzer" disabled>BUZZ</button>
+    <p class="hint" id="player-sub"></p>
+  </section>
+
+</main>
+<div id="toast" class="toast"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
