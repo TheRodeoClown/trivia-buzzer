@@ -648,7 +648,7 @@
       const qs = H.questions, n = qs.length;
       if (!n) { $('lobby-qsummary').textContent = 'No questions yet. Add some before you start.'; return; }
       const timed = qs.filter((q) => q.time).length;
-      $('lobby-qsummary').textContent = n + (n === 1 ? ' question' : ' questions') + ' ready' + (timed ? ' (' + timed + ' with a time limit)' : '') + '. First up: “' + qs[0].text + '”';
+      $('lobby-qsummary').textContent = n + (n === 1 ? ' question' : ' questions') + ' ready' + (timed ? ' (' + timed + ' with a time limit)' : '') + '. They\'re asked in a random order each game.';
     }
 
     function render(rebuildNames = true) {
@@ -819,7 +819,12 @@
       save(); render(); broadcast();
     }
     function startGame() {
+      // A fresh random order every game (Fisher-Yates shuffle).
+      const qs = loadQuestions();
+      if (qs.length) H.questions = qs;
       if (!H.questions.length) { toast('Add some questions first'); return; }
+      const r = crypto.getRandomValues(new Uint32Array(H.questions.length));
+      for (let i = H.questions.length - 1; i > 0; i--) { const j = r[i] % (i + 1); [H.questions[i], H.questions[j]] = [H.questions[j], H.questions[i]]; }
       H.teams.forEach((t) => { t.score = 0; });
       H.started = true;
       show('host-game');

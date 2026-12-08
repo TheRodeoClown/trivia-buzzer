@@ -32,7 +32,7 @@ Image: https://example.com/sun.jpg
 
 1. **Host a game**: the join code and QR appear, as before. Pick the number of teams and names.
 2. Optional: on a TV or laptop, open the site, tap **Show on a TV**, enter the code. It shows the QR to join, then each question, the timer, who buzzed, the answer, and live scores.
-3. **Start game**. For each question the host first sees a private preview with the answer, then taps **Show question & open buzzer**. The question appears on every phone and the TV.
+3. **Start game**. The questions are shuffled into a new random order every game. For each question the host first sees a private preview with the answer, then taps **Show question & open buzzer**. The question appears on every phone and the TV.
 4. The first team to buzz answers out loud. The host taps **Correct** (the team gets the question's points) or **Wrong** (the team loses them and the other teams can buzz). If nobody knows, **Reveal answer**.
 5. The answer is shown on every screen, then **Next question**. After the last one, **See final scores** shows the winner everywhere.
 
@@ -48,5 +48,5 @@ Players never receive the answer before the host reveals it. If the host's page 
 ## Notes
 
 - Uses its own channel (`trivia-night-v1/`) and its own saved data, so it never mixes with the live buzzer.
-- Scripts and styles are version-pinned (`?v=g5`). Bump the number on every change so phones don't keep a stale copy.
+- Scripts and styles are version-pinned (`?v=g6`). Bump the number on every change so phones don't keep a stale copy.
 - Same free MQTT brokers as the buzzer. For local testing only, `?broker=ws://localhost:9001` points it at a local broker (ignored on any other host).
