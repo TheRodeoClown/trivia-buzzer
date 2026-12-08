@@ -88,7 +88,7 @@
   }
 
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion
-  const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ffd43b', '#cc5de8', '#ff922b', '#22b8cf', '#f06595', '#94d82d', '#a9a9ff'];
+  const COLORS = ['#e63946', '#4dabf7', '#52c97a', '#f2c14e', '#c77dff', '#ff8c42', '#7fdbda', '#ff7aa2', '#b5e48c', '#e0e0e0'];
   const MIN_TEAMS = 2, MAX_TEAMS = 10;
   const POINTS_ROW = [-50, 50, 100, 200]; // scoreboard buttons; −50 is for fixing mistakes
 
@@ -408,6 +408,42 @@
   })();
   $('btn-questions').addEventListener('click', () => Editor.open());
 
+  /* ============================== MUSIC ============================== */
+  // Plays on the host's device when the game starts, through YouTube's embedded player.
+  // The player stays visible on the host's game screen (YouTube requires that).
+  const MUSIC_VIDEO = 'fRzddwmE_to';
+  const Music = (() => {
+    let player = null, ready = false, want = false, loading = false, playing = false;
+    const status = (t) => { $('music-status').textContent = t; };
+    function label() { $('btn-music').textContent = playing || (want && !ready) ? 'Pause' : 'Play'; }
+    function load() {
+      if (loading) return;
+      loading = true;
+      window.onYouTubeIframeAPIReady = create;
+      const s = el('script', { src: 'https://www.youtube.com/iframe_api' });
+      s.onerror = () => status('Music could not load. Check the internet connection.');
+      document.head.append(s);
+    }
+    function create() {
+      player = new YT.Player('yt-player', {
+        videoId: MUSIC_VIDEO, width: '100%', height: '100%',
+        playerVars: { playsinline: 1, rel: 0 },
+        events: {
+          onReady: () => { ready = true; if (want) player.playVideo(); label(); },
+          onStateChange: (e) => { playing = e.data === YT.PlayerState.PLAYING; if (playing) status(''); label(); },
+          onError: () => { status('This video can\'t be played here (its owner may block playing it on other sites).'); playing = false; label(); },
+        },
+      });
+    }
+    return {
+      load,
+      play() { want = true; load(); if (ready) player.playVideo(); label(); },
+      pause() { want = false; if (ready) player.pauseVideo(); playing = false; label(); },
+      toggle() { if (playing || (want && !ready)) this.pause(); else this.play(); },
+    };
+  })();
+  $('btn-music').addEventListener('click', () => Music.toggle());
+
   /* ============================== HOST ============================== */
   $('btn-host').addEventListener('click', startHost);
 
@@ -441,6 +477,7 @@
 
     show('host-lobby');
     Wake.on();
+    Music.load(); // get the player ready so it can start the moment the game does
     $('btn-share').hidden = true;
     $('host-qr').hidden = true;
     $('host-code').textContent = '····';
@@ -491,7 +528,7 @@
       if (H.phase !== 'open' || !H.deadline) return;
       drawTimer('hg-timer', H.deadline, Q().time * 1000);
       if (Date.now() < H.deadline) return;
-      if (!H.buzzes.length) { H.phase = 'locked'; beep(440, 300); render(); broadcast(); }
+      if (!H.buzzes.length) { H.phase = 'locked'; render(); broadcast(); }
       // A pending buzz still gets judged; "Wrong" then locks because time is up.
     }, 200);
 
@@ -767,7 +804,6 @@
     function goTo(qi) {
       H.qi = qi; clearQuestion();
       H.phase = qi < H.questions.length ? 'ready' : 'final';
-      if (H.phase === 'final') { beep(523, 150); setTimeout(() => beep(659, 150), 160); setTimeout(() => beep(784, 300), 320); }
       save(); render(); broadcast();
     }
     function showQuestion() {
@@ -775,7 +811,6 @@
       clearQuestion();
       H.phase = 'open';
       H.deadline = q.time ? Date.now() + q.time * 1000 : 0;
-      beep(1200, 70);
       save(); render(); broadcast();
     }
     function reveal() {
@@ -788,6 +823,7 @@
       H.teams.forEach((t) => { t.score = 0; });
       H.started = true;
       show('host-game');
+      Music.play();
       goTo(0);
     }
 
@@ -859,6 +895,7 @@
 
     teardown = () => {
       H.closed = true;
+      Music.pause();
       $('qr-overlay').hidden = true;
       clearInterval(beat); clearInterval(tick);
       document.removeEventListener('visibilitychange', onVisible);
@@ -1025,7 +1062,7 @@
       if (q) fillQuestion('pl', q);
       if (s.phase === 'open') drawTimer('pl-timer', P.end, P.total); else $('pl-timer').hidden = true;
       const isNewQ = q && (!prev || !prev.q || prev.qi !== s.qi || prev.phase === 'ready');
-      if (isNewQ && s.phase === 'open') { vibrate(60); beep(1200, 70); }
+      if (isNewQ && s.phase === 'open') { vibrate(60); }
 
       bz.hidden = !q || s.phase === 'reveal';
 
@@ -1205,7 +1242,7 @@
         banner.classList.add('buzzed');
         banner.style.setProperty('--c', s.teams[first.team].color);
         banner.replaceChildren(el('small', { textContent: 'First to buzz' }), el('strong', { textContent: s.teams[first.team].name }), el('span', { textContent: first.name }));
-        if (!prev || !prev.buzzes.length) beep(880, 150);
+        if (!prev || !prev.buzzes.length) { beep(660, 120); setTimeout(() => beep(990, 260), 120); }
       } else {
         banner.replaceChildren(el('small', { textContent: s.phase === 'open' ? 'Buzzer is open' : 'Buzzer locked' }),
           el('strong', { textContent: s.phase === 'open' ? 'Buzz in!' : 'Listen to the host' }),

@@ -39,8 +39,14 @@ Image: https://example.com/sun.jpg
 The host can skip or go back a question, and the score buttons still work for bonus points or fixes.
 Players never receive the answer before the host reveals it. If the host's page refreshes, tapping **Host a game** returns to the same question with the same code and scores.
 
+## Look and sound
+
+- Christmas theme to match the buzzer: pine and gold colours, falling snow, candy-cane stripe, ornament buzzer.
+- The only sound effect is the buzz (on the host's phone and the TV) when a team buzzes in.
+- Music: when the host taps **Start game**, a YouTube song plays on the host's phone (the player shows at the bottom of the host's game screen, with Play/Pause). Change the song by editing `MUSIC_VIDEO` in `app.js`.
+
 ## Notes
 
 - Uses its own channel (`trivia-night-v1/`) and its own saved data, so it never mixes with the live buzzer.
-- Scripts and styles are version-pinned (`?v=g3`). Bump the number on every change so phones don't keep a stale copy.
+- Scripts and styles are version-pinned (`?v=g5`). Bump the number on every change so phones don't keep a stale copy.
 - Same free MQTT brokers as the buzzer. For local testing only, `?broker=ws://localhost:9001` points it at a local broker (ignored on any other host).

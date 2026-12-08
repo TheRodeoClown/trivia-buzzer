@@ -3,26 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#12131a">
+<meta name="theme-color" content="#0d1f16">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trivia">
 <meta name="format-detection" content="telephone=no">
-<link rel="manifest" href="manifest.webmanifest?v=g3">
+<link rel="manifest" href="manifest.webmanifest?v=g5">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Trivia Night</title>
-<link rel="stylesheet" href="style.css?v=g3">
+<link rel="stylesheet" href="style.css?v=g5">
 </head>
 <body>
+<div class="snow" aria-hidden="true"></div>
 <main id="app">
 
   <!-- HOME -->
   <section id="screen-home" class="screen active">
+    <div class="ornaments" aria-hidden="true"><i></i><i></i><i></i></div>
     <h1 class="logo">Trivia<span>Night</span></h1>
-    <p class="sub">Prepare questions, show them on every screen, buzz in and keep score.</p>
+    <p class="sub">🎄 Christmas trivia night 🎄</p>
     <div class="stack">
       <button class="btn big primary" id="btn-host">Host a game</button>
       <button class="btn big" id="btn-join">Join a game</button>
@@ -186,6 +188,11 @@ Time: 20</pre>
       <div id="scoreboard" class="scoreboard"></div>
       <button class="link small" id="btn-reset-scores">Reset scores</button>
     </div>
+    <div class="card music-card">
+      <div class="music-head"><p class="label">🎵 Music</p><button class="link small" id="btn-music">Play</button></div>
+      <div class="yt"><div id="yt-player"></div></div>
+      <p class="hint" id="music-status">Starts playing when you start the game.</p>
+    </div>
     <button class="btn ghost" id="btn-back-lobby">Back to lobby</button>
   </section>
 
@@ -248,7 +255,7 @@ Time: 20</pre>
     <div class="tv">
       <div class="tv-main">
         <div id="tv-lobby" class="tv-lobby">
-          <h1 class="logo small">Trivia<span>Night</span></h1>
+          <h1 class="logo small">🎄 Trivia<span>Night</span> 🎄</h1>
           <div class="tv-join">
             <div class="qr big" id="tv-qr"></div>
             <div>
@@ -297,6 +304,6 @@ Time: 20</pre>
 
 <script src="vendor/mqtt.min.js?v=5.17.0"></script>
 <script src="vendor/qrcode.js?v=2.0.4"></script>
-<script src="app.js?v=g3"></script>
+<script src="app.js?v=g5"></script>
 </body>
 </html>
