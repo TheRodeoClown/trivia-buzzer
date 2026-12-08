@@ -232,6 +232,17 @@
   function saveQuestions(qs) {
     try { localStorage.setItem(QKEY, JSON.stringify(qs)); } catch (_) { toast('Could not save. Is private browsing on?'); }
   }
+  // One-time update: questions saved before 30 seconds became the default had no time
+  // limit; give them 30 seconds. Runs once per device. A "None" chosen after this stays.
+  try {
+    if (!localStorage.getItem('tn-time30')) {
+      const raw = JSON.parse(localStorage.getItem(QKEY) || '[]');
+      if (Array.isArray(raw) && raw.some((q) => q && !q.time)) {
+        saveQuestions(raw.map((q) => (q && !q.time ? { ...q, time: DEFAULT_TIME } : q)));
+      }
+      localStorage.setItem('tn-time30', '1');
+    }
+  } catch (_) {}
 
   // Plain-text format, easy to type in Notes and paste in:
   //   Q: question   A: answer   Points: 200   Time: 30   Category: x   Image: https://…
