@@ -31,12 +31,16 @@
     const handlers = new Map(); // topic -> fn(msg|null)
     const seen = new Map(); // message id -> time, to drop the copy from the second broker
     const clientId = 'tb_' + rid(12);
+    if (typeof mqtt === 'undefined') { toast('Could not load the connection library. Check your internet and reload.'); }
     const clients = BROKERS.map(({ url, username, password }) => {
-      const c = mqtt.connect(url, {
+      let c;
+      try {
+        c = mqtt.connect(url, {
         username, password,
         clientId, keepalive: 20, reconnectPeriod: 2000, connectTimeout: 8000, clean: true, resubscribe: true,
         will: will ? { topic: will, payload: '', retain: true, qos: 0 } : undefined,
-      });
+        });
+      } catch (e) { console.warn('relay', url, e); return null; }
       c.on('connect', () => {
         handlers.forEach((_, t) => c.subscribe(t, { qos: 0 }));
         onStatus && onStatus(api.connected());
@@ -60,7 +64,7 @@
         fn(msg);
       });
       return c;
-    });
+    }).filter(Boolean);
     const api = {
       connected: () => clients.filter((c) => c.connected).length,
       sub(topic, fn) { handlers.set(topic, fn); clients.forEach((c) => { if (c.connected) c.subscribe(topic, { qos: 0 }); }); },
@@ -77,7 +81,8 @@
   const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ffd43b', '#cc5de8', '#ff922b', '#22b8cf', '#f06595', '#94d82d', '#a9a9ff'];
   const MIN_TEAMS = 2, MAX_TEAMS = 10;
 
-  const $ = (id) => document.getElementById(id);
+  // Missing elements (e.g. a stale cached page) get a throwaway stand-in instead of crashing the app.
+  const $ = (id) => document.getElementById(id) || document.createElement('div');
   const el = (tag, props = {}, ...kids) => {
     const n = Object.assign(document.createElement(tag), props);
     kids.forEach((k) => n.append(k));
@@ -133,6 +138,8 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Wake.want) Wake.on(); });
 
   const HEARTBEAT_MS = 4000, STALE_MS = 15000;
+
+  window.addEventListener('error', (e) => toast('Something went wrong: ' + (e.message || 'script error') + '. Try reloading.'));
 
   let teardown = () => {};
   function goHome() { teardown(); teardown = () => {}; Wake.off(); show('home'); }
