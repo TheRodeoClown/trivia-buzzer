@@ -24,16 +24,19 @@ Tip: you can share a link that pre-fills the code, e.g. `https://<you>.github.io
 
 ## How it works
 
-Phones connect straight to the host's browser over WebRTC using [PeerJS](https://peerjs.com).
-PeerJS's free public server is only used to introduce the devices to each other; the buzzes
-travel directly between phones and the host. The host decides who was first by the order the
-buzzes arrive.
+The host and players send small messages through free public MQTT brokers over secure
+WebSockets ([shiftr.io](https://www.shiftr.io), [HiveMQ](https://www.hivemq.com/public-mqtt-broker/) and
+[EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker)). Every message goes through all of them at once,
+so the game keeps working if one is down or blocked, and it works on any Wi-Fi or cellular network.
+No accounts or server of your own are needed. The host decides who was first by the order the buzzes arrive.
 
-Keep the host's tab open for the whole game. Refreshing it gives a new code, and players will need to rejoin.
+If the host refreshes their page during a game, the same code, teams and scores come back and players
+reconnect on their own.
 
 ## Files
 
 - `index.html` – screens
 - `style.css` – styles
 - `app.js` – host and player logic
+- `vendor/` – [MQTT.js](https://github.com/mqttjs/MQTT.js) client (MIT)
 - `manifest.webmanifest`, `icon-*.png` – home screen install

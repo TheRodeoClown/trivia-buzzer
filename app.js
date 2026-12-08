@@ -1,10 +1,78 @@
-/* Trivia Buzzer: host and players talk directly over WebRTC (PeerJS).
- * The host's peer id is PREFIX + join code, so players only need the 4-letter code.
+/* Trivia Buzzer: host and players exchange small JSON messages through free public
+ * MQTT brokers over secure WebSockets. That works on any Wi-Fi or cellular network
+ * (no peer-to-peer connection needed). Every message goes through several brokers at once,
+ * so if one is down or blocked the others carry the game; duplicates are dropped by message id.
  * The host is the single source of truth: it decides who buzzed first by arrival order. */
 (() => {
   'use strict';
 
-  const PREFIX = 'trivia-buzzer-v1-';
+  // Free public brokers. shiftr.io uses port 443, which almost every network allows.
+  const BROKERS = [
+    { url: 'wss://public.cloud.shiftr.io', username: 'public', password: 'public' },
+    { url: 'wss://broker.hivemq.com:8884/mqtt' },
+    { url: 'wss://broker.emqx.io:8084/mqtt' },
+  ];
+  const NS = 'trivia-buzzer-v2/';
+  const topics = (code) => ({
+    host: NS + code + '/host', // retained "a game is running" marker
+    inbox: NS + code + '/h', // players -> host
+    all: NS + code + '/all', // host -> players
+  });
+  function rid(n = 10) {
+    const a = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    let s = '';
+    const r = crypto.getRandomValues(new Uint8Array(n));
+    for (let i = 0; i < n; i++) s += a[r[i] % a.length];
+    return s;
+  }
+
+  // Thin wrapper around one MQTT client per broker.
+  function Relay({ will, onConnect, onStatus } = {}) {
+    const handlers = new Map(); // topic -> fn(msg|null)
+    const seen = new Map(); // message id -> time, to drop the copy from the second broker
+    const clientId = 'tb_' + rid(12);
+    const clients = BROKERS.map(({ url, username, password }) => {
+      const c = mqtt.connect(url, {
+        username, password,
+        clientId, keepalive: 20, reconnectPeriod: 2000, connectTimeout: 8000, clean: true, resubscribe: true,
+        will: will ? { topic: will, payload: '', retain: true, qos: 0 } : undefined,
+      });
+      c.on('connect', () => {
+        handlers.forEach((_, t) => c.subscribe(t, { qos: 0 }));
+        onStatus && onStatus(api.connected());
+        onConnect && onConnect(c);
+      });
+      ['close', 'offline', 'reconnect'].forEach((ev) => c.on(ev, () => onStatus && onStatus(api.connected())));
+      c.on('error', (e) => console.warn('relay', url, e && e.message));
+      c.on('message', (topic, buf) => {
+        const fn = handlers.get(topic);
+        if (!fn) return;
+        const text = buf.toString();
+        if (!text) return fn(null);
+        let msg;
+        try { msg = JSON.parse(text); } catch (_) { return; }
+        if (!msg || typeof msg !== 'object') return;
+        if (msg._i) {
+          if (seen.has(msg._i)) return;
+          seen.set(msg._i, Date.now());
+          if (seen.size > 500) { const cutoff = Date.now() - 60000; seen.forEach((t, k) => { if (t < cutoff) seen.delete(k); }); }
+        }
+        fn(msg);
+      });
+      return c;
+    });
+    const api = {
+      connected: () => clients.filter((c) => c.connected).length,
+      sub(topic, fn) { handlers.set(topic, fn); clients.forEach((c) => { if (c.connected) c.subscribe(topic, { qos: 0 }); }); },
+      pub(topic, msg, retain = false, client) {
+        const payload = msg === '' ? '' : JSON.stringify({ ...msg, _i: rid() });
+        (client ? [client] : clients).forEach((c) => { if (c.connected) c.publish(topic, payload, { qos: 0, retain }); });
+      },
+      end() { clients.forEach((c) => { try { c.end(false); } catch (_) {} }); },
+    };
+    return api;
+  }
+
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion
   const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ffd43b', '#cc5de8', '#ff922b', '#22b8cf', '#f06595', '#94d82d', '#a9a9ff'];
   const MIN_TEAMS = 2, MAX_TEAMS = 10;
@@ -64,7 +132,7 @@
   };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Wake.want) Wake.on(); });
 
-  const HEARTBEAT_MS = 3000, STALE_MS = 12000;
+  const HEARTBEAT_MS = 4000, STALE_MS = 15000;
 
   let teardown = () => {};
   function goHome() { teardown(); teardown = () => {}; Wake.off(); show('home'); }
@@ -77,70 +145,62 @@
   function startHost() {
     const saved = JSON.parse(sessionStorage.getItem('host') || 'null');
     const H = {
-      peer: null,
       code: saved?.code || newCode(),
       teams: saved?.teams || defaultTeams(4),
       phase: 'lobby', // lobby | locked | open
-      players: new Map(), // peerId -> { conn, name, team }
+      players: new Map(), // player id -> { name, team, seen }
       buzzes: [], // [{ id, name, team }]
       out: [], // teams marked wrong for the current question
-      triedSaved: !!saved,
+      ready: false,
     };
     function defaultTeams(n) {
       return Array.from({ length: n }, (_, i) => ({ name: 'Team ' + (i + 1), color: COLORS[i], score: 0 }));
     }
-    function save() { sessionStorage.setItem('host', JSON.stringify({ code: H.code, teams: H.teams })); }
+    function save() { sessionStorage.setItem('host', JSON.stringify({ code: H.code, teams: H.teams, started: H.phase !== 'lobby' })); }
 
     show('host-lobby');
     Wake.on();
     $('btn-share').hidden = true;
     $('host-code').textContent = '····';
+    $('btn-start').disabled = true;
     $('host-status').textContent = 'Connecting…';
     $('btn-start').disabled = true;
 
-    function openPeer() {
-      H.peer = new Peer(PREFIX + H.code);
-      H.peer.on('open', () => {
-        $('host-code').textContent = H.code;
-        $('host-code-small').textContent = H.code;
-        $('host-status').textContent = 'Players open this page, tap Join, and enter this code. Keep this screen open during the game.';
-        $('btn-share').hidden = false;
-        $('btn-start').disabled = false;
-        save();
-      });
-      H.peer.on('connection', onPlayerConnection);
-      H.peer.on('disconnected', () => { if (!H.closed) setTimeout(reconnectHost, 1500); });
-      H.peer.on('error', (err) => {
-        if (err.type === 'unavailable-id') {
-          // Code is taken (or our previous session hasn't expired yet): pick a fresh one.
-          H.peer.destroy();
-          H.code = newCode();
-          openPeer();
-        } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
-          $('host-status').textContent = 'Lost connection to the matchmaking server. Retrying…';
-        } else if (err.type === 'browser-incompatible') {
-          $('host-status').textContent = 'This browser does not support WebRTC. Try Chrome, Safari or Firefox.';
-        } else {
-          console.warn('Host peer error', err);
+    const T = topics(H.code);
+    const relay = Relay({
+      will: T.host,
+      onStatus: (n) => { if (!H.closed && H.ready && !n) toast('Connection lost. Reconnecting…'); },
+      onConnect: (client) => {
+        // Mark the game as running (cleared automatically by the broker if we vanish),
+        // and ask any players who were already in to say hello again.
+        relay.pub(T.host, { game: true }, true, client);
+        relay.pub(T.all, { type: 'hostup' }, false, client);
+        if (!H.ready) {
+          H.ready = true;
+          $('host-code').textContent = H.code;
+          $('host-code-small').textContent = H.code;
+          $('host-status').textContent = 'Players open this page, tap Join, and enter this code. Keep this screen open during the game.';
+          $('btn-share').hidden = false;
+          $('btn-start').disabled = false;
+          save();
         }
-      });
-    }
-    openPeer();
-    function reconnectHost() {
-      if (!H.closed && H.peer && !H.peer.destroyed && H.peer.disconnected) H.peer.reconnect();
-    }
-    // Phones pause pages in the background; when the host comes back, re-register and resync.
-    const onVisible = () => { if (document.visibilityState === 'visible') { reconnectHost(); broadcast(); } };
+        broadcast();
+      },
+    });
+    relay.sub(T.inbox, (msg) => { if (msg && typeof msg.from === 'string') onPlayerMessage(msg.from.slice(0, 32), msg); });
+    const connectTimer = setTimeout(() => {
+      if (!H.ready && !H.closed) $('host-status').textContent = 'Still connecting… check that this phone is online.';
+    }, 8000);
+
+    // Phones pause pages in the background; when the host comes back, resync everyone.
+    const onVisible = () => { if (document.visibilityState === 'visible') broadcast(); };
     document.addEventListener('visibilitychange', onVisible);
     // Ping players so they can tell the host is still there, and drop players who went silent.
     const beat = setInterval(() => {
       const now = Date.now();
       let changed = false;
-      H.players.forEach((p, id) => {
-        if (now - p.seen > STALE_MS) { H.players.delete(id); try { p.conn.close(); } catch (_) {} changed = true; }
-        else if (p.conn.open) p.conn.send({ type: 'ping' });
-      });
-      if (changed) render();
+      H.players.forEach((p, id) => { if (now - p.seen > STALE_MS) { H.players.delete(id); changed = true; } });
+      if (changed) { render(); broadcast(); } else relay.pub(T.all, { type: 'ping' });
     }, HEARTBEAT_MS);
 
     function shareLink() {
@@ -152,37 +212,23 @@
       } else toast(url);
     }
 
-    function onPlayerConnection(conn) {
-      conn.on('open', () => {
-        const old = H.players.get(conn.peer);
-        H.players.set(conn.peer, { conn, name: old ? old.name : '', team: old ? old.team : null, seen: Date.now() });
-        sendState(conn.peer);
-      });
-      conn.on('data', (msg) => onPlayerMessage(conn.peer, msg));
-      const drop = () => {
-        if (!H.players.has(conn.peer)) return;
-        const p = H.players.get(conn.peer);
-        if (p.conn !== conn) return;
-        H.players.delete(conn.peer);
-        render();
-      };
-      conn.on('close', drop);
-      conn.on('error', drop);
-    }
-
     function validTeam(t) {
       return Number.isInteger(t) && t >= 0 && t < H.teams.length ? t : null;
     }
 
     function onPlayerMessage(id, msg) {
-      const p = H.players.get(id);
-      if (!p || !msg || typeof msg !== 'object') return;
+      let p = H.players.get(id);
+      if (!p) {
+        if (msg.type !== 'hello') { relay.pub(T.all, { type: 'who', to: id }); return; } // we forgot them (e.g. host refreshed)
+        p = { name: '', team: null, seen: 0 };
+        H.players.set(id, p);
+      }
       p.seen = Date.now();
       if (msg.type === 'ping') return;
       if (msg.type === 'hello') {
         p.name = String(msg.name || '').slice(0, 20).trim() || 'Player';
         p.team = validTeam(msg.team);
-        render(); sendState(id);
+        render(); broadcast();
       } else if (msg.type === 'team') {
         p.team = validTeam(msg.team);
         render(); broadcast();
@@ -196,23 +242,25 @@
       }
     }
 
-    function stateFor(id) {
-      const p = H.players.get(id);
-      return {
-        type: 'state',
-        code: H.code,
-        teams: H.teams.map((t) => ({ name: t.name, color: t.color, score: t.score || 0 })),
-        phase: H.phase,
-        out: H.out,
-        buzzes: H.buzzes.map((b) => ({ team: b.team, name: b.name, me: b.id === id })),
-        you: p ? { team: p.team } : null,
-      };
+    // One state message for everyone; each player finds itself in the roster.
+    let bcastTimer = null;
+    function broadcast() {
+      if (bcastTimer) return;
+      bcastTimer = setTimeout(() => {
+        bcastTimer = null;
+        if (H.closed) return;
+        const roster = {};
+        H.players.forEach((p, id) => { roster[id] = p.team; });
+        relay.pub(T.all, {
+          type: 'state',
+          teams: H.teams.map((t) => ({ name: t.name, color: t.color, score: t.score || 0 })),
+          phase: H.phase,
+          out: H.out,
+          buzzes: H.buzzes.map((b) => ({ team: b.team, name: b.name, pid: b.id })),
+          roster,
+        });
+      }, 0);
     }
-    function sendState(id) {
-      const p = H.players.get(id);
-      if (p && p.conn.open) p.conn.send(stateFor(id));
-    }
-    function broadcast() { H.players.forEach((_, id) => sendState(id)); }
 
     function teamBoxes(container) {
       container.replaceChildren();
@@ -330,12 +378,14 @@
     const on = (id, fn) => { $(id).onclick = fn; };
     on('btn-share', shareLink);
     on('btn-share-small', shareLink);
+    // A host who refreshed mid-game goes straight back to the game screen.
+    if (saved && saved.started) { H.phase = 'locked'; show('host-game'); }
     on('team-minus', () => setTeamCount(H.teams.length - 1));
     on('team-plus', () => setTeamCount(H.teams.length + 1));
-    on('btn-start', () => { H.phase = 'locked'; H.buzzes = []; show('host-game'); render(); broadcast(); });
+    on('btn-start', () => { H.phase = 'locked'; H.buzzes = []; save(); show('host-game'); render(); broadcast(); });
     on('btn-unlock', () => { H.phase = 'open'; H.buzzes = []; H.out = []; render(); broadcast(); });
     on('btn-lock', () => { H.phase = 'locked'; render(); broadcast(); });
-    on('btn-back-lobby', () => { H.phase = 'lobby'; H.buzzes = []; H.out = []; show('host-lobby'); render(); broadcast(); });
+    on('btn-back-lobby', () => { H.phase = 'lobby'; H.buzzes = []; H.out = []; save(); show('host-lobby'); render(); broadcast(); });
     on('btn-award', () => {
       const first = H.buzzes[0];
       if (!first) return;
@@ -372,7 +422,10 @@
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('beforeunload', beforeUnload);
       sessionStorage.removeItem('host');
-      if (H.peer) H.peer.destroy();
+      clearTimeout(connectTimer);
+      relay.pub(T.all, { type: 'bye' });
+      relay.pub(T.host, '', true); // clear the "game running" marker
+      setTimeout(() => relay.end(), 300);
     };
     render();
   }
@@ -405,8 +458,11 @@
   });
 
   function startPlayer(code, name) {
+    const T = topics(code);
+    let pid = sessionStorage.getItem('pid');
+    if (!pid) { pid = rid(12); sessionStorage.setItem('pid', pid); }
     const P = {
-      peer: null, conn: null, state: null, closed: false, joined: false, retries: 0, lastHeard: 0, reconnecting: false,
+      state: null, closed: false, joined: false, found: false, lastHeard: 0,
       team: (() => { const s = JSON.parse(localStorage.getItem('player') || '{}'); return s.code === code ? s.team : null; })(),
     };
     $('btn-connect').disabled = true;
@@ -419,86 +475,69 @@
       $('join-error').textContent = msg;
       show('join');
     };
+    const send = (msg) => relay.pub(T.inbox, { ...msg, from: pid });
+    const hello = () => send({ type: 'hello', name, team: P.team });
 
-    P.peer = new Peer();
-    P.peer.on('open', connect);
-    P.peer.on('disconnected', () => { if (!P.closed) setTimeout(() => !P.closed && !P.peer.destroyed && P.peer.disconnected && P.peer.reconnect(), 1500); });
-    P.peer.on('error', (err) => {
-      if (err.type === 'peer-unavailable') {
-        if (P.joined) return retryLater();
-        cleanup();
-        failJoin('No game found with code ' + code + '. Check the code with your host.');
-      } else if (err.type === 'browser-incompatible') {
-        cleanup(); failJoin('This browser does not support WebRTC. Try Chrome, Safari or Firefox.');
-      } else if (!P.joined && (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error')) {
-        cleanup(); failJoin('Could not reach the matchmaking server. Check your internet and try again.');
-      } else {
-        console.warn('Player peer error', err);
-      }
+    let foundTimer = null, stateTimer = null;
+    const relay = Relay({
+      onConnect: () => {
+        if (P.joined) { hello(); return; } // reconnected: re-announce ourselves
+        if (!foundTimer) foundTimer = setTimeout(() => {
+          if (P.closed || P.found) return;
+          cleanup(); failJoin('No game found with code ' + code + '. Check the code with your host.');
+        }, 5000);
+      },
+      onStatus: (n) => {
+        if (P.joined && !P.closed && !n) { $('player-status').textContent = 'Reconnecting…'; $('buzzer').disabled = true; }
+      },
+    });
+    const netTimer = setTimeout(() => {
+      if (P.closed || relay.connected()) return;
+      cleanup(); failJoin('Could not get online. Check your Wi-Fi or mobile data and try again.');
+    }, 12000);
+
+    relay.sub(T.host, (msg) => {
+      if (!msg || P.found || P.closed) return;
+      P.found = true;
+      clearTimeout(foundTimer);
+      hello();
+      stateTimer = setTimeout(() => {
+        if (P.closed || P.joined) return;
+        cleanup(); failJoin('Found the game, but the host is not responding. Ask the host to keep their screen open, then try again.');
+      }, 10000);
+    });
+    relay.sub(T.all, (msg) => {
+      if (!msg || P.closed) return;
+      P.lastHeard = Date.now();
+      if (msg.type === 'state') {
+        if (!(pid in msg.roster)) { if (P.found) hello(); return; } // host doesn't know us yet
+        onState(msg);
+      } else if (msg.type === 'hostup') { if (P.found) hello(); }
+      else if (msg.type === 'who' && msg.to === pid) hello();
+      else if (msg.type === 'bye' && P.joined) { cleanup(); failJoin('The host ended the game.'); }
     });
 
-    let joinTimer;
-    function connect() {
-      clearTimeout(joinTimer);
-      if (P.conn) { const old = P.conn; P.conn = null; try { old.close(); } catch (_) {} }
-      P.attemptAt = Date.now();
-      const conn = P.peer.connect(PREFIX + code, { reliable: true });
-      P.conn = conn;
-      joinTimer = setTimeout(() => {
-        if (conn.open || P.closed) return;
-        if (P.joined) return retryLater();
-        cleanup(); failJoin('Could not connect to the host. Make sure you are on a network that allows calls, then try again.');
-      }, 15000);
-      conn.on('open', () => {
-        if (P.conn !== conn) return;
-        clearTimeout(joinTimer);
-        P.retries = 0; P.reconnecting = false; P.lastHeard = Date.now();
-        conn.send({ type: 'hello', name, team: P.team });
-      });
-      conn.on('data', (msg) => {
-        if (P.conn !== conn) return;
-        P.lastHeard = Date.now();
-        if (msg && msg.type === 'ping') { conn.send({ type: 'ping' }); return; }
-        onState(msg);
-      });
-      conn.on('close', () => { if (P.conn === conn && !P.closed) retryLater(); });
-    }
-
-    function retryLater() {
-      if (P.closed || P.reconnecting) return;
-      P.reconnecting = true;
-      P.retries++;
-      // Keep trying while the host's phone may be asleep; the player can tap Leave at any time.
-      $('player-status').textContent = P.retries > 5 ? 'Waiting for the host to come back…' : 'Reconnecting…';
-      $('player-sub').textContent = '';
-      $('buzzer').disabled = true;
-      setTimeout(() => {
-        P.reconnecting = false;
-        if (P.closed || P.peer.destroyed) return;
-        if (P.peer.disconnected) P.peer.reconnect(); // 'open' will call connect()
-        else connect();
-      }, P.retries === 1 ? 300 : Math.min(2000 * P.retries, 6000));
-    }
-
-    // Notice a silently dead link (common after a phone sleeps) and reconnect.
+    // Heartbeat: tell the host we're here, and notice when the host has gone quiet.
     const watch = setInterval(() => {
       if (!P.joined || P.closed) return;
-      if (P.conn && !P.conn.open && Date.now() - P.attemptAt < 10000) return; // still dialing
-      if (Date.now() - P.lastHeard > STALE_MS || !P.conn || !P.conn.open) retryLater();
+      send({ type: 'ping' });
+      if (Date.now() - P.lastHeard > STALE_MS) {
+        $('player-status').textContent = 'Waiting for the host…';
+        $('player-sub').textContent = 'The host\'s screen may be off. You\'ll reconnect automatically.';
+        $('buzzer').disabled = true;
+        hello();
+      }
     }, HEARTBEAT_MS);
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible' || !P.joined || P.closed) return;
-      if (P.conn && P.conn.open) P.conn.send({ type: 'ping' });
-      setTimeout(() => { if (Date.now() - P.lastHeard > HEARTBEAT_MS * 2) retryLater(); }, 1500);
-    };
+    const onVisible = () => { if (document.visibilityState === 'visible' && P.joined && !P.closed) hello(); };
     document.addEventListener('visibilitychange', onVisible);
 
     function onState(s) {
       if (!s || s.type !== 'state') return;
-      if (!P.joined) { P.joined = true; Wake.on(); $('btn-connect').disabled = false; $('btn-connect').textContent = 'Connect'; }
+      if (!P.joined) { P.joined = true; clearTimeout(stateTimer); Wake.on(); $('btn-connect').disabled = false; $('btn-connect').textContent = 'Connect'; }
       const prev = P.state;
       P.state = s;
-      P.team = s.you ? s.you.team : null;
+      P.team = s.roster[pid];
+      if (!Number.isInteger(P.team)) P.team = null;
       localStorage.setItem('player', JSON.stringify({ name, code, team: P.team }));
       if (P.team === null || P.team === undefined) { renderTeamPicker(); show('team'); return; }
       renderBuzzer(prev);
@@ -511,7 +550,7 @@
       P.state.teams.forEach((t, i) => {
         const b = el('button', { className: 'btn big team-pick', textContent: t.name });
         b.style.setProperty('--c', t.color);
-        b.onclick = () => { P.conn.send({ type: 'team', team: i }); };
+        b.onclick = () => { send({ type: 'team', team: i }); };
         wrap.append(b);
       });
     }
@@ -559,7 +598,7 @@
       } else if (first && first.team === P.team) {
         bz.disabled = true; bz.classList.add('won');
         $('player-status').textContent = 'Your team buzzed first!';
-        $('player-sub').textContent = first.me ? 'That was you.' : first.name + ' got it.';
+        $('player-sub').textContent = first.pid === pid ? 'That was you.' : first.name + ' got it.';
         if (!prev || !prev.buzzes.length) { vibrate([80, 40, 80]); }
       } else if (first) {
         bz.disabled = true;
@@ -580,8 +619,8 @@
     const doBuzz = (e) => {
       e.preventDefault();
       const bz = $('buzzer');
-      if (bz.disabled || !P.conn || !P.conn.open) return;
-      P.conn.send({ type: 'buzz' });
+      if (bz.disabled) return;
+      send({ type: 'buzz' });
       bz.disabled = true; // optimistic; host state will confirm
       vibrate(40);
     };
@@ -592,10 +631,10 @@
 
     function cleanup() {
       P.closed = true;
-      clearTimeout(joinTimer);
+      clearTimeout(foundTimer); clearTimeout(stateTimer); clearTimeout(netTimer);
       clearInterval(watch);
       document.removeEventListener('visibilitychange', onVisible);
-      if (P.peer) P.peer.destroy();
+      relay.end();
     }
     teardown = cleanup;
   }
