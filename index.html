@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#12131a">
+<meta name="theme-color" content="#0d1f16">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,15 +14,17 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Trivia Buzzer</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
+<div class="snow" aria-hidden="true"></div>
 <main id="app">
 
   <!-- HOME -->
   <section id="screen-home" class="screen active">
+    <div class="ornaments" aria-hidden="true"><i></i><i></i><i></i></div>
     <h1 class="logo">Trivia<span>Buzzer</span></h1>
-    <p class="sub">One host, many teams, one winner per question.</p>
+    <p class="sub">🎄 Christmas trivia night 🎄<br>One host, many teams, one winner per question.</p>
     <div class="stack">
       <button class="btn big primary" id="btn-host">Host a game</button>
       <button class="btn big" id="btn-join">Join a game</button>
@@ -140,6 +142,6 @@
 
 <script src="vendor/mqtt.min.js?v=5.17.0"></script>
 <script src="vendor/qrcode.js?v=2.0.4"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

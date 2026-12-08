@@ -78,7 +78,7 @@
   }
 
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion
-  const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ffd43b', '#cc5de8', '#ff922b', '#22b8cf', '#f06595', '#94d82d', '#a9a9ff'];
+  const COLORS = ['#e63946', '#4dabf7', '#52c97a', '#f2c14e', '#c77dff', '#ff8c42', '#7fdbda', '#ff7aa2', '#b5e48c', '#e0e0e0'];
   const MIN_TEAMS = 2, MAX_TEAMS = 10;
   const POINTS_ROW = [-50, 50, 100, 200]; // scoreboard buttons; −50 is for fixing mistakes
 
