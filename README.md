@@ -9,8 +9,8 @@ A phone-friendly buzzer for trivia night. No server, no accounts: it runs on Git
 3. Players scan the QR code (or open the site, tap **Join a game** and enter the code), type their name, then pick a team.
 4. The host taps **Start game**, then **Unlock buzzer** for each question.
 5. The first team to buzz shows up big on the host's screen, with the order of any later buzzes below it.
-6. Tap **+1 point** to award the team that buzzed first (this locks the buzzer for the next question), or **Wrong, next team** to lock that team out and let the others buzz.
-7. The **Scores** card has + and − buttons for every team. Players see a live leaderboard under their buzzer.
+6. Tap **+50**, **+100** or **+200** to award the team that buzzed first (this locks the buzzer for the next question), or **Wrong, next team** to lock that team out and let the others buzz.
+7. The **Scores** card has −50, +50, +100 and +200 buttons for every team, for bonus points or fixing mistakes. Players see a live leaderboard under their buzzer.
 8. **Reset & unlock again** clears the buzzes for the next question.
 
 ## On phones

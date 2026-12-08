@@ -14,7 +14,7 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Trivia Buzzer</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <main id="app">
@@ -67,7 +67,12 @@
       <p class="result-team" id="host-result-team">Unlock when the question is read</p>
       <p class="result-player" id="host-result-player"></p>
       <div class="award" id="award" hidden>
-        <button class="btn" id="btn-award">+1 point</button>
+        <p class="award-label" id="award-label">Correct? Give points:</p>
+        <div class="award-points">
+          <button class="btn award-btn" data-points="50">+50</button>
+          <button class="btn award-btn" data-points="100">+100</button>
+          <button class="btn award-btn" data-points="200">+200</button>
+        </div>
         <button class="btn ghost" id="btn-wrong">Wrong, next team</button>
       </div>
     </div>
@@ -135,6 +140,6 @@
 
 <script src="vendor/mqtt.min.js?v=5.17.0"></script>
 <script src="vendor/qrcode.js?v=2.0.4"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

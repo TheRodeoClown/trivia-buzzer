@@ -80,6 +80,7 @@
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion
   const COLORS = ['#ff6b6b', '#4dabf7', '#51cf66', '#ffd43b', '#cc5de8', '#ff922b', '#22b8cf', '#f06595', '#94d82d', '#a9a9ff'];
   const MIN_TEAMS = 2, MAX_TEAMS = 10;
+  const POINTS_ROW = [-50, 50, 100, 200]; // scoreboard buttons; −50 is for fixing mistakes
 
   // Missing elements (e.g. a stale cached page) get a throwaway stand-in instead of crashing the app.
   const $ = (id) => document.getElementById(id) || document.createElement('div');
@@ -340,7 +341,7 @@
         $('host-result-label').textContent = 'First to buzz';
         $('host-result-team').textContent = team.name;
         $('host-result-player').textContent = first.name;
-        $('btn-award').textContent = '+1 point to ' + team.name;
+        $('award-label').textContent = 'Correct? Give ' + team.name + ':';
       } else if (H.phase === 'open') {
         box.classList.add('open');
         $('host-result-label').textContent = H.out.length ? 'Buzzer open for the other teams' : 'Buzzer open';
@@ -370,13 +371,16 @@
       wrap.replaceChildren();
       H.teams.forEach((t, i) => {
         const members = [...H.players.values()].filter((p) => p.team === i && p.name).map((p) => p.name);
-        const minus = el('button', { className: 'btn', textContent: '−', ariaLabel: 'Take a point from ' + t.name });
-        const plus = el('button', { className: 'btn', textContent: '+', ariaLabel: 'Give a point to ' + t.name });
-        minus.onclick = () => addPoints(i, -1);
-        plus.onclick = () => addPoints(i, 1);
+        const btns = el('div', { className: 'score-btns' });
+        POINTS_ROW.forEach((n) => {
+          const b = el('button', { className: 'btn' + (n < 0 ? ' minus' : ''), textContent: (n > 0 ? '+' : '−') + Math.abs(n),
+            ariaLabel: (n > 0 ? 'Give ' : 'Take ') + Math.abs(n) + ' points ' + (n > 0 ? 'to ' : 'from ') + t.name });
+          b.onclick = () => addPoints(i, n);
+          btns.append(b);
+        });
         const row = el('div', { className: 'score-row' },
           el('div', { className: 'who' }, el('strong', { textContent: t.name }), el('small', { textContent: members.join(', ') || 'No players' })),
-          minus, el('span', { className: 'pts', textContent: t.score || 0 }), plus);
+          el('span', { className: 'pts', textContent: t.score || 0 }), btns);
         row.style.setProperty('--c', t.color);
         wrap.append(row);
       });
@@ -409,13 +413,16 @@
     on('btn-unlock', () => { H.phase = 'open'; H.buzzes = []; H.out = []; render(); broadcast(); });
     on('btn-lock', () => { H.phase = 'locked'; render(); broadcast(); });
     on('btn-back-lobby', () => { H.phase = 'lobby'; H.buzzes = []; H.out = []; save(); show('host-lobby'); render(); broadcast(); });
-    on('btn-award', () => {
-      const first = H.buzzes[0];
-      if (!first) return;
-      H.teams[first.team].score = (H.teams[first.team].score || 0) + 1;
-      H.phase = 'locked'; H.buzzes = []; H.out = [];
-      save(); render(); broadcast();
-      toast('+1 to ' + H.teams[first.team].name);
+    document.querySelectorAll('.award-btn').forEach((b) => {
+      b.onclick = () => {
+        const first = H.buzzes[0];
+        const pts = Number(b.dataset.points);
+        if (!first || !pts) return;
+        H.teams[first.team].score = (H.teams[first.team].score || 0) + pts;
+        H.phase = 'locked'; H.buzzes = []; H.out = [];
+        save(); render(); broadcast();
+        toast('+' + pts + ' to ' + H.teams[first.team].name);
+      };
     });
     on('btn-wrong', () => {
       const first = H.buzzes.shift();
