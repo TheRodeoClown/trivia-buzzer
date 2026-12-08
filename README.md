@@ -4,9 +4,9 @@ A phone-friendly buzzer for trivia night. No server, no accounts: it runs on Git
 
 ## How to play
 
-1. The host opens the site and taps **Host a game**. A 4-letter code appears.
+1. The host opens the site and taps **Host a game**. A 4-letter code and a QR code appear. In a game, tap **Code · Show QR** at the top to show it again for late arrivals.
 2. The host picks how many teams (2 to 10) and can rename them.
-3. Players open the same site on their phones, tap **Join a game**, enter the code and their name, then pick a team.
+3. Players scan the QR code (or open the site, tap **Join a game** and enter the code), type their name, then pick a team.
 4. The host taps **Start game**, then **Unlock buzzer** for each question.
 5. The first team to buzz shows up big on the host's screen, with the order of any later buzzes below it.
 6. Tap **+1 point** to award the team that buzzed first (this locks the buzzer for the next question), or **Wrong, next team** to lock that team out and let the others buzz.
@@ -38,5 +38,5 @@ reconnect on their own.
 - `index.html` – screens
 - `style.css` – styles
 - `app.js` – host and player logic
-- `vendor/` – [MQTT.js](https://github.com/mqttjs/MQTT.js) client (MIT)
+- `vendor/` – [MQTT.js](https://github.com/mqttjs/MQTT.js) client and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (both MIT)
 - `manifest.webmanifest`, `icon-*.png` – home screen install

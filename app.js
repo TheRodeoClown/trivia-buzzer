@@ -161,6 +161,7 @@
     show('host-lobby');
     Wake.on();
     $('btn-share').hidden = true;
+    $('host-qr').hidden = true;
     $('host-code').textContent = '····';
     $('btn-start').disabled = true;
     $('host-status').textContent = 'Connecting…';
@@ -179,8 +180,9 @@
           H.ready = true;
           $('host-code').textContent = H.code;
           $('host-code-small').textContent = H.code;
-          $('host-status').textContent = 'Players open this page, tap Join, and enter this code. Keep this screen open during the game.';
+          $('host-status').textContent = 'Players scan the QR code, or open this page, tap Join and enter the code. Keep this screen open during the game.';
           $('btn-share').hidden = false;
+          renderQr('host-qr');
           $('btn-start').disabled = false;
           save();
         }
@@ -203,8 +205,20 @@
       if (changed) { render(); broadcast(); } else relay.pub(T.all, { type: 'ping' });
     }, HEARTBEAT_MS);
 
+    function joinUrl() { return location.origin + location.pathname + '?code=' + H.code; }
+    function renderQr(target) {
+      let svg = null;
+      if (typeof qrcode === 'function') {
+        const qr = qrcode(0, 'M');
+        qr.addData(joinUrl());
+        qr.make();
+        svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true, alt: 'Join code ' + H.code });
+      }
+      $(target).innerHTML = svg || '';
+      $(target).hidden = !svg;
+    }
     function shareLink() {
-      const url = location.origin + location.pathname + '?code=' + H.code;
+      const url = joinUrl();
       if (navigator.share) {
         navigator.share({ title: 'Trivia Buzzer', text: 'Join my trivia game with code ' + H.code, url }).catch(() => {});
       } else if (navigator.clipboard) {
@@ -377,7 +391,9 @@
     // Wire host controls (replace handlers each time we host).
     const on = (id, fn) => { $(id).onclick = fn; };
     on('btn-share', shareLink);
-    on('btn-share-small', shareLink);
+    on('btn-share-overlay', shareLink);
+    on('btn-show-qr', () => { renderQr('overlay-qr'); $('overlay-code').textContent = H.code; $('qr-overlay').hidden = false; });
+    on('btn-close-qr', () => { $('qr-overlay').hidden = true; });
     // A host who refreshed mid-game goes straight back to the game screen.
     if (saved && saved.started) { H.phase = 'locked'; show('host-game'); }
     on('team-minus', () => setTeamCount(H.teams.length - 1));
@@ -418,6 +434,7 @@
 
     teardown = () => {
       H.closed = true;
+      $('qr-overlay').hidden = true;
       clearInterval(beat);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('beforeunload', beforeUnload);

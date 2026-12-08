@@ -34,6 +34,7 @@
     <button class="back" data-back>&larr; Back</button>
     <p class="label">Join code</p>
     <div class="code" id="host-code">····</div>
+    <div class="qr" id="host-qr" hidden aria-label="QR code to join this game"></div>
     <p class="hint" id="host-status">Connecting…</p>
     <button class="btn" id="btn-share" hidden>Share join link</button>
 
@@ -58,7 +59,7 @@
   <!-- HOST: GAME -->
   <section id="screen-host-game" class="screen">
     <div class="topbar">
-      <button class="link" id="btn-share-small">Code <strong id="host-code-small"></strong></button>
+      <button class="link" id="btn-show-qr">Code <strong id="host-code-small"></strong> · Show QR</button>
       <span id="host-player-count"></span>
     </div>
     <div id="host-result" class="result idle">
@@ -119,9 +120,21 @@
   </section>
 
 </main>
+<div id="qr-overlay" class="overlay" hidden>
+  <div class="overlay-card">
+    <p class="label">Scan to join</p>
+    <div class="qr big" id="overlay-qr"></div>
+    <div class="code" id="overlay-code"></div>
+    <div class="stack">
+      <button class="btn" id="btn-share-overlay">Share join link</button>
+      <button class="btn primary" id="btn-close-qr">Done</button>
+    </div>
+  </div>
+</div>
 <div id="toast" class="toast"></div>
 
 <script src="vendor/mqtt.min.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -167,3 +167,14 @@ h2 { font-size: 1.6rem; }
 .leaderboard-list .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
 .leaderboard-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .leaderboard-list .pts { font-weight: 800; }
+
+/* QR code */
+.qr { align-self: center; background: #fff; padding: 10px; border-radius: 12px; width: min(52vw, 220px); line-height: 0; }
+.qr svg { width: 100%; height: auto; display: block; }
+.qr.big { width: min(78vw, 360px); margin: 6px auto 4px; }
+.overlay {
+  position: fixed; inset: 0; z-index: 10; background: rgba(8,9,14,.94); display: flex; align-items: center; justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+}
+.overlay-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.overlay .code { font-size: clamp(2.4rem, 14vw, 3.4rem); }
